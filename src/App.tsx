@@ -18,11 +18,13 @@ const Analyses = lazy(() => import("./pages/Analyses"));
 const MatchPage = lazy(() => import("./pages/MatchPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const SharedCapture = lazy(() => import("./pages/SharedCapture"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 
 function RequireAuth({ children }: { children: ReactNode }) {
-  const { session, loading } = useAuth();
+  const { session, loading, recovery } = useAuth();
   const loc = useLocation();
   if (loading) return <Loading />;
+  if (session && recovery) return <Navigate to="/reinitialiser" replace />;
   if (!session) return <Navigate to={`/connexion?next=${encodeURIComponent(loc.pathname)}`} replace />;
   return <>{children}</>;
 }
@@ -60,6 +62,7 @@ export default function App() {
           <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/connexion" element={<Login />} />
+              <Route path="/reinitialiser" element={<ResetPassword />} />
               <Route path="/rejoindre/:code" element={<Join />} />
               <Route path="/" element={<RequireAuth><Home /></RequireAuth>} />
               <Route path="/groupes" element={<RequireAuth><Groups /></RequireAuth>} />

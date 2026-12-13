@@ -6,7 +6,7 @@ import { lastGroup } from "../lib/data";
 import { currentSubscription, disablePush, enablePush, pushSupport } from "../lib/push";
 import { EMOJIS, errorText } from "../lib/format";
 import type { Profile } from "../lib/types";
-import { Switch, TopBar, useToast } from "../components/ui";
+import { Sheet, Switch, TopBar, useToast } from "../components/ui";
 
 const LEVELS: { v: Profile["notif_level"]; t: string; d: string }[] = [
   { v: "tout", t: "Tout le direct", d: "Coups d'envoi, buts, cartons rouges, chat, tickets des potes…" },
@@ -22,6 +22,7 @@ export default function ProfilePage() {
   const [name, setName] = useState(profile?.display_name ?? "");
   const [pushOn, setPushOn] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pwdOpen, setPwdOpen] = useState(false);
   const support = pushSupport();
   const back = lastGroup() ? `/g/${lastGroup()}` : "/groupes";
 
@@ -126,6 +127,7 @@ export default function ProfilePage() {
           <div className="grow"><b>Mes groupes</b><span className="small muted">Créer, rejoindre, changer de groupe</span></div>
           <span className="muted">›</span>
         </Link>
+        <button className="btn ghost block" style={{ marginBottom: 10 }} onClick={() => setPwdOpen(true)}>Changer mon mot de passe</button>
         <button className="btn ghost block" onClick={logout}>Se déconnecter</button>
         <p className="small muted" style={{ marginTop: 10 }}>Connecté avec {session?.user.email}</p>
 
@@ -133,6 +135,42 @@ export default function ProfilePage() {
           <b>Jouer doit rester un plaisir.</b> Fixe-toi un budget, ne cherche pas à te refaire. Besoin d'en parler : <b>09 74 75 13 13</b> (Joueurs Info Service, 7j/7, appel non surtaxé). Tu peux aussi demander l'interdiction de jeux auprès de l'ANJ.
         </div>
       </main>
+      {pwdOpen && <PasswordSheet onClose={() => setPwdOpen(false)} />}
     </div>
+  );
+}
+
+function PasswordSheet({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (password.length < 8) return setError("8 caractères minimum");
+    if (password !== confirm) return setError("Les deux mots de passe ne sont pas identiques");
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password });
+    setBusy(false);
+    if (error) return setError(errorText(error));
+    toast("Mot de passe changé ✓");
+    onClose();
+  }
+  return (
+    <Sheet title="Nouveau mot de passe" onClose={onClose}>
+      <form onSubmit={save}>
+        <label className="field">
+          <span>Nouveau mot de passe (8 caractères minimum)</span>
+          <input className="input" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Confirme-le</span>
+          <input className="input" type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        </label>
+        {error && <div className="error">{error}</div>}
+        <button className="btn primary block" disabled={busy}>Enregistrer</button>
+      </form>
+    </Sheet>
   );
 }

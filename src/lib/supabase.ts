@@ -6,7 +6,7 @@ export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? "https://xbegps
 export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "sb_publishable_oDsnATdOzD4i4UsXGChlAw_qxcXvcTM";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" },
 });
 
 // Appel d'une fonction serveur (Edge Function) avec le jeton de l'utilisateur

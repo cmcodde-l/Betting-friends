@@ -7,15 +7,22 @@ type AuthCtx = {
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
+  recovery: boolean; // arrivé via un lien « mot de passe oublié »
   refreshProfile: () => Promise<void>;
 };
 
-const Ctx = createContext<AuthCtx>({ session: null, profile: null, loading: true, refreshProfile: async () => {} });
+// Lu avant que Supabase ne nettoie l'adresse
+const initialHash = typeof location !== "undefined" ? location.hash : "";
+const rawLinkError = /error_description=([^&]+)/.exec(initialHash)?.[1];
+export const linkError = rawLinkError ? decodeURIComponent(rawLinkError.replace(/\+/g, " ")) : null;
+
+const Ctx = createContext<AuthCtx>({ session: null, profile: null, loading: true, recovery: false, refreshProfile: async () => {} });
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [recovery, setRecovery] = useState(initialHash.includes("type=recovery"));
 
   const loadProfile = useCallback(async (uid: string | undefined) => {
     if (!uid) return setProfile(null);
@@ -29,7 +36,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await loadProfile(data.session?.user.id);
       setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === "PASSWORD_RECOVERY") setRecovery(true);
+      if (event === "USER_UPDATED" || event === "SIGNED_OUT") setRecovery(false);
       setSession(s);
       setTimeout(() => loadProfile(s?.user.id), 0);
     });
@@ -38,7 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshProfile = useCallback(() => loadProfile(session?.user.id), [loadProfile, session]);
 
-  return <Ctx.Provider value={{ session, profile, loading, refreshProfile }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ session, profile, loading, recovery, refreshProfile }}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => useContext(Ctx);
