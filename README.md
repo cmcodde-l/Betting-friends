@@ -39,7 +39,10 @@ Fonctions serveur :
 - `match-insights` — fiche de match et suggestions (cache 6 h).
 - `live-sync` — verrouillage des collectifs, scores en direct, règlement des paris, chat, push.
 - `notify` — notifications déclenchées par l'app (nouveau ticket, collectif, sondage, chat).
-- `odds` — prochains matchs et cotes Winamax / Betclic (The Odds API, cache 3 h).
+- `odds` — prochains matchs et cotes Winamax / Betclic, lus directement sur leurs pages publiques
+  (aucun service payant). Listes mises en cache 20 min, page d'un match 30 min.
+  Fragile : si un des deux sites change sa page, il faut adapter `_shared/bookies.ts`
+  (tests : `npm run test:functions`, extraits réels dans `scripts/fixtures/`).
 - `vapid` — clé publique des notifications push (les clés sont générées et stockées côté serveur).
 
 ## Clés à ajouter (secrets des Edge Functions)
@@ -50,8 +53,6 @@ Dans Supabase → *Edge Functions* → *Secrets* :
 |---|---|---|
 | `API_FOOTBALL_KEY` | matchs, scores en direct, absents, prédictions ([api-football.com](https://www.api-football.com)) | saisie et clôture des paris à la main |
 | `ANTHROPIC_API_KEY` | lecture des captures + mot de l'analyste ([console.anthropic.com](https://console.anthropic.com)) | saisie manuelle des tickets |
-| `THE_ODDS_API_KEY` | prochains matchs + cotes Winamax / Betclic dans les collectifs ([the-odds-api.com](https://the-odds-api.com)) | saisie libre des sélections |
-| `ODDS_TTL_MINUTES` *(facultatif)* | fréquence de rafraîchissement des cotes (par défaut 180 min, 2 crédits par championnat) | — |
 | `CLAUDE_MODEL` *(facultatif)* | modèle utilisé (par défaut `claude-haiku-5-5`) | — |
 
 > ⚠️ L'offre gratuite d'API-Football (100 requêtes/jour) ne couvre pas la saison en cours :

@@ -71,9 +71,17 @@ function EventMarkets({ ev, onPick }: { ev: OddsEvent; onPick: (d: DraftSelectio
   const [extra, setExtra] = useState(ev.extra_odds);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Ouvre la page du match chez les deux bookmakers (buts, les deux marquent, double chance)
+  useEffect(() => {
+    loadExtra();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ev.id]);
   const all: Partial<Record<BookKey, BookOdds>> = {};
   for (const b of BOOKS) all[b.key] = { ...(ev.odds?.[b.key] ?? {}), ...(extra?.[b.key] ?? {}) };
-  const lines = [...new Set(BOOKS.flatMap((b) => (all[b.key]?.totals ?? []).map((t) => t.point)))].sort((a, b) => a - b);
+  const lines = [...new Set(BOOKS.flatMap((b) => (all[b.key]?.totals ?? []).map((t) => t.point)))]
+    .filter((p) => p >= 1.5 && p <= 3.5)
+    .sort((a, b) => a - b);
   const hasExtra = BOOKS.some((b) => all[b.key]?.btts || all[b.key]?.double_chance);
 
   function choose(market: Market, pick: string, line: number | null, price: number) {
@@ -142,11 +150,9 @@ function EventMarkets({ ev, onPick }: { ev: OddsEvent; onPick: (d: DraftSelectio
           {row(`${ev.away_team} ou nul`, "double_chance", "X2")}
           {row("Pas de match nul", "double_chance", "12")}
         </>
-      ) : (
-        <button className="btn small ghost block" style={{ marginTop: 10 }} onClick={loadExtra} disabled={loading}>
-          {loading ? "Chargement…" : "+ Les deux marquent, double chance"}
-        </button>
-      )}
+      ) : loading ? (
+        <p className="small muted center" style={{ margin: "12px 0 0" }}>Chargement des autres paris…</p>
+      ) : null}
       {error && <div className="error">{error}</div>}
     </div>
   );
@@ -154,10 +160,13 @@ function EventMarkets({ ev, onPick }: { ev: OddsEvent; onPick: (d: DraftSelectio
 
 export default function OddsPicker({ onPick }: { onPick: (d: DraftSelection) => void }) {
   const [leagues, setLeagues] = useState(leaguesCache ?? []);
-  const [league, setLeague] = useState(() => sessionStorage.getItem("app-pari:league") ?? "soccer_france_ligue_one");
+  const [league, setLeague] = useState(() => {
+    const saved = sessionStorage.getItem("app-pari:league");
+    return saved && !saved.startsWith("soccer_") ? saved : "fr_ligue1";
+  });
   const [events, setEvents] = useState<OddsEvent[] | null>(null);
   const [enabled, setEnabled] = useState(true);
-  const [remaining, setRemaining] = useState<number | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -176,12 +185,12 @@ export default function OddsPicker({ onPick }: { onPick: (d: DraftSelection) => 
     setEvents(null);
     setError(null);
     try {
-      const r = await callFn<{ odds_data: boolean; events: OddsEvent[]; remaining: number | null }>("odds", {
+      const r = await callFn<{ odds_data: boolean; events: OddsEvent[]; errors?: string[] }>("odds", {
         query: { league: key, refresh: refresh ? 1 : undefined },
       });
       setEnabled(r.odds_data);
       setEvents(r.events ?? []);
-      setRemaining(r.remaining ?? null);
+      setWarnings(r.errors ?? []);
     } catch (e) {
       setError(errorText(e));
       setEvents([]);
@@ -194,10 +203,11 @@ export default function OddsPicker({ onPick }: { onPick: (d: DraftSelection) => 
   }, [league, load]);
 
   if (!enabled) {
-    return <p className="note">Les cotes Winamax / Betclic s'activent dès que la clé The Odds API est ajoutée côté serveur. En attendant, utilise la saisie libre.</p>;
+    return <p className="note">Les cotes Winamax / Betclic sont momentanément indisponibles. Utilise la saisie libre.</p>;
   }
 
   const updated = events?.map((e) => e.odds_updated_at).filter(Boolean).sort().pop() ?? null;
+  const shownLeagues = leagues.length ? leagues : [{ key: league, label: "Ligue 1" }];
   const byDay = new Map<string, OddsEvent[]>();
   for (const e of events ?? []) {
     const day = new Date(e.commence_time).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" });
@@ -207,7 +217,7 @@ export default function OddsPicker({ onPick }: { onPick: (d: DraftSelection) => 
   return (
     <div>
       <div className="chips" style={{ marginBottom: 10 }}>
-        {(leagues.length ? leagues : [{ key: league, label: "Ligue 1" }]).map((l) => (
+        {shownLeagues.map((l) => (
           <button key={l.key} className={`chip ${league === l.key ? "on" : ""}`} onClick={() => { setOpen(null); setLeague(l.key); }}>
             {l.label}
           </button>
@@ -216,7 +226,7 @@ export default function OddsPicker({ onPick }: { onPick: (d: DraftSelection) => 
       <div className="row small muted" style={{ marginBottom: 8 }}>
         <span className="grow">
           Cotes Winamax et Betclic{updated ? ` · mises à jour ${timeAgo(updated)}` : ""}
-          {remaining !== null && remaining < 100 ? ` · ${remaining} crédits restants` : ""}
+          {warnings.length ? ` · ${warnings.join(", ")}` : ""}
         </span>
         <button className="btn small ghost" onClick={() => load(league, true)}>↻</button>
       </div>
@@ -224,7 +234,7 @@ export default function OddsPicker({ onPick }: { onPick: (d: DraftSelection) => 
       {events === null ? (
         <Loading />
       ) : events.length === 0 ? (
-        <p className="muted center">Pas de match à venir dans ce championnat.</p>
+        <p className="muted center">Pas de match à venir dans ce championnat (trêve ?).</p>
       ) : (
         [...byDay.entries()].map(([day, list]) => (
           <div key={day}>
