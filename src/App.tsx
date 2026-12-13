@@ -56,7 +56,7 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <BrowserRouter>
+        <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "") || "/"}>
           <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/connexion" element={<Login />} />

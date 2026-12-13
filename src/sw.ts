@@ -6,16 +6,19 @@ import { NavigationRoute, registerRoute } from "workbox-routing";
 
 declare let self: ServiceWorkerGlobalScope;
 
+// Adresse absolue d'un chemin de l'app (gère un sous-dossier comme /App-pari/)
+const inApp = (path: string) => new URL(path.replace(/^\//, ""), self.registration.scope).href;
+
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
-registerRoute(new NavigationRoute(createHandlerBoundToURL("index.html"), { denylist: [/^\/share-target/] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL("index.html"), { denylist: [/\/share-target$/] }));
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method === "POST" && url.pathname === "/share-target") {
+  if (event.request.method === "POST" && url.pathname.endsWith("/share-target")) {
     event.respondWith(
       (async () => {
         const form = await event.request.formData();
@@ -24,7 +27,7 @@ self.addEventListener("fetch", (event) => {
           const cache = await caches.open("partage");
           await cache.put("/capture-partagee", new Response(file, { headers: { "content-type": file.type || "image/jpeg" } }));
         }
-        return Response.redirect("/partage", 303);
+        return Response.redirect(inApp("partage"), 303);
       })(),
     );
   }
@@ -39,8 +42,8 @@ self.addEventListener("push", (event) => {
   }
   const options: NotificationOptions & { renotify?: boolean } = {
     body: data.body ?? "",
-    icon: "/icons/icon-192.png",
-    badge: "/icons/badge-72.png",
+    icon: inApp("icons/icon-192.png"),
+    badge: inApp("icons/badge-72.png"),
     tag: data.tag,
     renotify: !!data.tag,
     data: { url: data.url ?? "/" },
@@ -50,7 +53,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification.data?.url ?? "/";
+  const url = inApp(event.notification.data?.url ?? "/");
   event.waitUntil(
     (async () => {
       const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

@@ -70,8 +70,13 @@ supabase link --project-ref xbegpsnpmfpralvphopk
 supabase functions deploy --no-verify-jwt
 ```
 
-Hébergement de l'interface : n'importe quel hébergeur statique (Netlify, Vercel, Cloudflare Pages…).
-`netlify.toml` est prêt (build `npm run build`, dossier `dist`, redirection SPA).
+### Hébergement de l'interface
+
+- **GitHub Pages (phase de test)** : le workflow `.github/workflows/pages.yml` publie l'app à chaque push
+  sur `main`, à l'adresse `https://<compte>.github.io/<dépôt>/`. À activer une fois :
+  *Settings → Pages → Source : GitHub Actions*. Gratuit si le dépôt est public (aucun secret dans le code).
+- **Netlify / Vercel / Cloudflare Pages (plus tard)** : `netlify.toml` est prêt
+  (build `npm run build`, dossier `dist`, redirection SPA). Hors GitHub Pages, ne pas définir `BASE_PATH`.
 
 ## Jeu responsable
 

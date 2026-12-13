@@ -12,7 +12,7 @@ export function InviteButton() {
   const { group } = useGroup();
   const toast = useToast();
   async function share() {
-    const url = `${location.origin}/rejoindre/${group.invite_code}`;
+    const url = `${location.origin}${import.meta.env.BASE_URL}rejoindre/${group.invite_code}`;
     const text = `Rejoins « ${group.name} » sur App-pari pour partager nos paris 🎟️`;
     try {
       if (navigator.share) await navigator.share({ title: "App-pari", text, url });
