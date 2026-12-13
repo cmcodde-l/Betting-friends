@@ -4,10 +4,12 @@ import { loadTicket, useRealtime } from "../lib/data";
 import { supabase } from "../lib/supabase";
 import { useUserId } from "../lib/auth";
 import type { Collective, DraftSelection, Proposal, Ticket } from "../lib/types";
-import { countdown, errorText, fmtKickoff, fmtOdds } from "../lib/format";
+import { countdown, errorText, fmtKickoff, fmtOdds, totalsByBook } from "../lib/format";
 import TicketCard from "../components/TicketCard";
 import Chat from "../components/Chat";
 import SelectionEditor, { newDraft } from "../components/SelectionEditor";
+import OddsPicker from "../components/OddsPicker";
+import { BookOdds } from "../components/TicketCard";
 import { Loading, Sheet, TopBar, useToast } from "../components/ui";
 import { PlaySheet } from "./TicketPage";
 import { useGroup } from "./GroupLayout";
@@ -16,11 +18,13 @@ export async function proposeSelection(collectiveId: string, userId: string, d: 
   return supabase.from("collective_proposals").insert({
     collective_id: collectiveId,
     user_id: userId,
-    sport: d.sport,
+    sport: "football",
     competition: d.competition ?? d.fixture?.league_name ?? null,
     event_label: (d.fixture ? `${d.fixture.home_name} - ${d.fixture.away_name}` : d.event_label).slice(0, 120),
-    fixture_id: d.sport === "football" ? d.fixture?.id ?? null : null,
-    kickoff: d.fixture?.kickoff ?? null,
+    fixture_id: d.fixture?.id ?? null,
+    kickoff: d.fixture?.kickoff ?? d.kickoff ?? null,
+    odds_by_book: d.odds_by_book ?? null,
+    odds_event_id: d.odds_event_id ?? null,
     market: d.market,
     pick: d.market === "other" ? null : d.pick,
     line: d.market === "over_under" ? d.line : null,
@@ -132,6 +136,7 @@ export default function CollectivePage() {
                     <div className="grow">
                       <b>{p.label}</b>
                       <div className="small muted">{p.event_label}{p.kickoff ? ` · ${fmtKickoff(p.kickoff)}` : ""}</div>
+                      <BookOdds odds={p.odds_by_book} />
                       <div className="tiny" style={{ color: "var(--lime)" }}>proposé par {names.get(p.user_id)?.name ?? "?"}</div>
                     </div>
                     <div className="num" style={{ fontSize: 20, fontWeight: 700 }}>{fmtOdds(p.odds)}</div>
@@ -155,6 +160,9 @@ export default function CollectivePage() {
         ) : master ? (
           <>
             <TicketCard ticket={master} names={names} onChanged={load} link={false} collectiveTitle={c.title} />
+            {Object.keys(totalsByBook(master.selections ?? [])).length > 0 && (
+              <p className="small muted" style={{ marginTop: -6 }}>Joue-le là où la cote totale est la meilleure.</p>
+            )}
             {myCopy ? (
               <Link to={`/g/${group.id}/t/${myCopy}`} className="btn block">✓ Tu l'as joué · voir ma copie</Link>
             ) : master.status === "pending" ? (
@@ -171,7 +179,7 @@ export default function CollectivePage() {
         <Chat thread={{ collective_id: c.id }} names={names} />
       </main>
       {proposing && <ProposeSheet collective={c} onClose={() => setProposing(false)} onDone={() => { setProposing(false); load(); }} />}
-      {playing && master && <PlaySheet ticket={master} onClose={() => setPlaying(false)} onDone={() => { setPlaying(false); load(); }} />}
+      {playing && master && <PlaySheet ticket={master} bookTotals={totalsByBook(master.selections ?? [])} onClose={() => setPlaying(false)} onDone={() => { setPlaying(false); load(); }} />}
     </>
   );
 }
@@ -179,22 +187,51 @@ export default function CollectivePage() {
 function ProposeSheet({ collective, onClose, onDone }: { collective: Collective; onClose: () => void; onDone: () => void }) {
   const me = useUserId();
   const toast = useToast();
+  const [tab, setTab] = useState<"odds" | "free">("odds");
+  const [picked, setPicked] = useState<DraftSelection | null>(null);
   const [d, setD] = useState<DraftSelection>(newDraft());
   const [busy, setBusy] = useState(false);
   const football = sessionStorage.getItem("app-pari:foot") !== "0";
-  async function submit() {
-    if (!d.label.trim() || (!d.event_label.trim() && !d.fixture)) return toast("Indique le match et le pari");
-    if (d.market !== "other" && !d.pick) return toast("Choisis ton pronostic");
+
+  async function submit(sel: DraftSelection) {
+    if (!sel.label.trim() || (!sel.event_label.trim() && !sel.fixture)) return toast("Indique le match et le pari");
+    if (sel.market !== "other" && !sel.pick) return toast("Choisis ton pronostic");
     setBusy(true);
-    const { error } = await proposeSelection(collective.id, me, d);
+    const { error } = await proposeSelection(collective.id, me, sel);
     setBusy(false);
     if (error) return toast(errorText(error));
     onDone();
   }
+
   return (
     <Sheet title="Ma proposition" onClose={onClose}>
-      <SelectionEditor index={0} value={d} onChange={setD} footballData={football} />
-      <button className="btn primary block" disabled={busy} onClick={submit}>Proposer</button>
+      {picked ? (
+        <div className="stack">
+          <div className="card">
+            <b style={{ fontSize: 17 }}>{picked.label}</b>
+            <div className="small muted">{picked.event_label}{picked.kickoff ? ` · ${fmtKickoff(picked.kickoff)}` : ""}</div>
+            <div style={{ marginTop: 6 }}><BookOdds odds={picked.odds_by_book} /></div>
+            {!picked.fixture && <p className="tiny faint" style={{ margin: "6px 0 0" }}>Pas encore relié au suivi en direct : il faudra peut-être le clôturer à la main.</p>}
+          </div>
+          <button className="btn primary block" disabled={busy} onClick={() => submit(picked)}>Proposer cette sélection</button>
+          <button className="btn ghost block" onClick={() => setPicked(null)}>Choisir autre chose</button>
+        </div>
+      ) : (
+        <>
+          <div className="tabs">
+            <button className={tab === "odds" ? "on" : ""} onClick={() => setTab("odds")}>Matchs et cotes</button>
+            <button className={tab === "free" ? "on" : ""} onClick={() => setTab("free")}>Saisie libre</button>
+          </div>
+          {tab === "odds" ? (
+            <OddsPicker onPick={setPicked} />
+          ) : (
+            <>
+              <SelectionEditor index={0} value={d} onChange={setD} footballData={football} />
+              <button className="btn primary block" disabled={busy} onClick={() => submit(d)}>Proposer</button>
+            </>
+          )}
+        </>
+      )}
     </Sheet>
   );
 }

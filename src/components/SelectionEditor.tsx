@@ -84,7 +84,7 @@ export default function SelectionEditor({
         {onRemove && <button className="btn small ghost" onClick={onRemove}>Retirer</button>}
       </div>
 
-      {footballData && d.sport === "football" && (
+      {footballData && (
         <button className={`match-link ${d.fixture ? "ok" : ""}`} onClick={() => setPicker(true)}>
           <span>{d.fixture ? "✅" : "🔗"}</span>
           <span className="grow">
@@ -113,22 +113,10 @@ export default function SelectionEditor({
       )}
 
       {!d.fixture && (
-        <div className="row" style={{ marginBottom: 12 }}>
-          <label className="field grow" style={{ margin: 0 }}>
-            <span>Match / événement</span>
-            <input className="input" placeholder="Lens - Lille" value={d.event_label} maxLength={120} onChange={(e) => update({ event_label: e.target.value })} />
-          </label>
-          <label className="field" style={{ margin: 0, width: 118 }}>
-            <span>Sport</span>
-            <select className="input" value={d.sport} onChange={(e) => update({ sport: e.target.value })}>
-              <option value="football">Foot</option>
-              <option value="tennis">Tennis</option>
-              <option value="basketball">Basket</option>
-              <option value="rugby">Rugby</option>
-              <option value="autre">Autre</option>
-            </select>
-          </label>
-        </div>
+        <label className="field">
+          <span>Match</span>
+          <input className="input" placeholder="Lens - Lille" value={d.event_label} maxLength={120} onChange={(e) => update({ event_label: e.target.value })} />
+        </label>
       )}
 
       <label className="field">

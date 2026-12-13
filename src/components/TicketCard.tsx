@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
-import type { Selection, Ticket } from "../lib/types";
+import type { OddsByBook, Selection, Ticket } from "../lib/types";
 import {
-  FINAL, fmtEuros, fmtKickoff, fmtOdds, isLive, kindLabel, liveText, lostByOne, REACTIONS, selState, STATUS_LABEL, timeAgo,
+  BOOKS, FINAL, fmtEuros, fmtKickoff, fmtOdds, isLive, kindLabel, liveText, lostByOne, REACTIONS, selState, STATUS_LABEL, timeAgo,
+  totalsByBook,
 } from "../lib/format";
 import { Avatar, useToast } from "./ui";
 import { useUserId } from "../lib/auth";
@@ -14,6 +15,23 @@ type Props = {
   link?: boolean;
   collectiveTitle?: string;
 };
+
+// « Winamax 1,95 · Betclic 1,92 » (la meilleure en vert)
+export function BookOdds({ odds }: { odds?: OddsByBook | Partial<Record<string, number>> | null }) {
+  const list = BOOKS.filter((b) => odds?.[b.key]).map((b) => ({ ...b, v: odds![b.key] as number }));
+  if (list.length === 0) return null;
+  const best = Math.max(...list.map((x) => x.v));
+  return (
+    <span className="book-odds">
+      {list.map((x, i) => (
+        <span key={x.key}>
+          {i > 0 && " · "}
+          {x.name} <b className={list.length > 1 && x.v === best ? "best" : ""}>{fmtOdds(x.v)}</b>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 export function SelectionRow({ s, proposer }: { s: Selection; proposer?: string }) {
   const st = selState(s);
@@ -29,6 +47,7 @@ export function SelectionRow({ s, proposer }: { s: Selection; proposer?: string 
           {!live && s.kickoff ? ` · ${fmtKickoff(s.kickoff)}` : ""}
           {!live && !s.kickoff && f ? ` · ${fmtKickoff(f.kickoff)}` : ""}
         </span>
+        {s.odds_by_book && <BookOdds odds={s.odds_by_book} />}
         {proposer && <span className="by">proposé par {proposer}</span>}
       </div>
       <div className="right">
@@ -104,6 +123,7 @@ export default function TicketCard({ ticket: t, names, onChanged, link = true, c
         <div>
           <div className="label">Cote totale</div>
           <div className="big">{fmtOdds(t.total_odds)}</div>
+          <BookOdds odds={totalsByBook(sels)} />
         </div>
         {stake !== null && (
           <div className="money">

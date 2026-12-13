@@ -176,6 +176,24 @@ export async function shrinkImage(file: File): Promise<{ base64: string; type: s
   }
 }
 
+export const BOOKS = [
+  { key: "winamax_fr", name: "Winamax", short: "W" },
+  { key: "betclic_fr", name: "Betclic", short: "B" },
+] as const;
+
+// Cote totale d'un combiné chez chaque bookmaker (si toutes les sélections ont une cote chez lui)
+export function totalsByBook(sels: { odds_by_book?: Partial<Record<string, number>> | null; status?: string }[]): Partial<Record<string, number>> {
+  const out: Partial<Record<string, number>> = {};
+  if (sels.length === 0) return out;
+  for (const b of BOOKS) {
+    const prices = sels.filter((s) => s.status !== "void").map((s) => s.odds_by_book?.[b.key]);
+    if (prices.length && prices.every((p) => typeof p === "number" && p >= 1)) {
+      out[b.key] = Math.round(prices.reduce((acc: number, p) => acc * (p as number), 1) * 100) / 100;
+    }
+  }
+  return out;
+}
+
 export const EMOJIS = ["⚽", "🔥", "🦁", "🐐", "🎯", "🍀", "🧠", "🦊", "🐺", "🚀", "👑", "🎰", "🥶", "😎", "🤠", "🐈‍⬛"];
 export const REACTIONS = ["🔥", "😂", "😬", "💀"];
 

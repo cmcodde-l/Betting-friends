@@ -4,7 +4,7 @@ import { loadTicket, useRealtime } from "../lib/data";
 import { supabase } from "../lib/supabase";
 import { useUserId } from "../lib/auth";
 import type { Selection, Ticket } from "../lib/types";
-import { errorText, fmtEuros, isLive, ticketOutcome } from "../lib/format";
+import { BOOKS, errorText, fmtEuros, fmtOdds, isLive, ticketOutcome } from "../lib/format";
 import TicketCard from "../components/TicketCard";
 import Chat from "../components/Chat";
 import { DecimalInput } from "../components/SelectionEditor";
@@ -145,13 +145,27 @@ export default function TicketPage() {
   );
 }
 
-export function PlaySheet({ ticket, onClose, onDone }: { ticket: Ticket; onClose: () => void; onDone: (id: string) => void }) {
+export function PlaySheet({ ticket, bookTotals, onClose, onDone }: {
+  ticket: Ticket; bookTotals?: Partial<Record<string, number>>; onClose: () => void; onDone: (id: string) => void;
+}) {
   const toast = useToast();
   const [stake, setStake] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const choices = BOOKS.filter((b) => bookTotals?.[b.key]);
+  const [book, setBook] = useState<string | null>(() => {
+    if (!choices.length) return null;
+    return [...choices].sort((a, b) => (bookTotals![b.key] ?? 0) - (bookTotals![a.key] ?? 0))[0].key;
+  });
+  const chosen = BOOKS.find((b) => b.key === book);
+  const odds = book && bookTotals?.[book] ? bookTotals[book]! : ticket.total_odds;
   async function play() {
     setBusy(true);
-    const { data, error } = await supabase.rpc("play_ticket", { p_ticket: ticket.id, p_stake: stake });
+    const { data, error } = await supabase.rpc("play_ticket", {
+      p_ticket: ticket.id,
+      p_stake: stake,
+      p_bookmaker: chosen?.name ?? null,
+      p_total_odds: book ? odds : null,
+    });
     setBusy(false);
     if (error) return toast(errorText(error));
     toast("Ticket ajouté à tes paris 🎟️");
@@ -160,11 +174,27 @@ export function PlaySheet({ ticket, onClose, onDone }: { ticket: Ticket; onClose
   return (
     <Sheet title="Je le joue aussi" onClose={onClose}>
       <p className="muted">Joue-le chez ton bookmaker, puis enregistre-le ici : il comptera dans tes stats et tu recevras le direct.</p>
+      {choices.length > 0 && (
+        <div className="field">
+          <span>Joué chez</span>
+          <div className="seg">
+            {choices.map((b) => (
+              <button key={b.key} className={book === b.key ? "on" : ""} onClick={() => setBook(b.key)}>
+                {b.name}
+                <small>cote {fmtOdds(bookTotals![b.key])}</small>
+              </button>
+            ))}
+            <button className={book === null ? "on" : ""} onClick={() => setBook(null)}>
+              Autre<small>cote {fmtOdds(ticket.total_odds)}</small>
+            </button>
+          </div>
+        </div>
+      )}
       <label className="field">
         <span>Ma mise (facultatif)</span>
         <DecimalInput value={stake} onChange={setStake} placeholder="5 €" />
       </label>
-      {stake !== null && ticket.total_odds && <p className="small muted">Gain possible : {fmtEuros(stake * Number(ticket.total_odds))}</p>}
+      {stake !== null && odds && <p className="small muted">Gain possible : {fmtEuros(stake * Number(odds))}</p>}
       <button className="btn primary block" disabled={busy} onClick={play}>Enregistrer</button>
     </Sheet>
   );

@@ -336,3 +336,27 @@ textarea.input { min-height: 80px; resize: vertical; }
 .match-link.ok { border-color: rgba(198, 255, 61, 0.5); }
 .match-link .grow { flex: 1; min-width: 0; }
 .footer-note { text-align: center; font-size: 12px; color: var(--faint); margin-top: 28px; }
+
+/* ---------- Cotes Winamax / Betclic ---------- */
+.event-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px; overflow: hidden; }
+.event-card.open { border-color: rgba(198, 255, 61, 0.45); }
+.event-head { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; width: 100%; padding: 10px 12px; text-align: left; }
+.event-head .time { font-family: var(--display); font-size: 17px; font-weight: 700; color: var(--muted); }
+.event-head .teams { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.event-head .teams b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-odds { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; }
+.mini-row i { font-style: normal; font-weight: 800; color: var(--text); margin-right: 5px; }
+.markets { padding: 4px 12px 12px; border-top: 1px dashed var(--line); }
+.mk-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 12px 0 6px; }
+.mk-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 4px 0; font-size: 14px; }
+.mk-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odd-pair { display: flex; gap: 6px; }
+.oddbtn { width: 78px; padding: 5px 4px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); line-height: 1.1; }
+.oddbtn small { display: block; font-size: 10px; color: var(--muted); font-weight: 600; }
+.oddbtn b { font-family: var(--display); font-size: 18px; }
+.oddbtn.best { border-color: var(--lime); }
+.oddbtn.best b { color: var(--lime); }
+.oddbtn:disabled { opacity: 0.35; }
+.book-odds { font-size: 11.5px; color: var(--muted); }
+.book-odds b { color: var(--text); }
+.book-odds .best { color: var(--lime); }

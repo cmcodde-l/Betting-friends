@@ -50,8 +50,12 @@ export type Selection = {
   live_state: "winning" | "losing" | null;
   settled_by: string | null;
   proposed_by: string | null;
+  odds_by_book?: OddsByBook | null;
   fixture?: Fixture | null;
 };
+
+// Cotes d'une sélection chez chaque bookmaker : { winamax_fr: 1.95, betclic_fr: 1.92 }
+export type OddsByBook = Partial<Record<"winamax_fr" | "betclic_fr", number>>;
 
 export type Ticket = {
   id: string;
@@ -107,6 +111,7 @@ export type Proposal = Omit<Selection, "ticket_id" | "position" | "status" | "li
   user_id: string;
   accepted: boolean;
   created_at: string;
+  odds_event_id?: string | null;
 };
 
 export type DraftSelection = {
@@ -122,4 +127,7 @@ export type DraftSelection = {
   label: string;
   labelTouched?: boolean;
   odds: number | null;
+  kickoff?: string | null;
+  odds_by_book?: OddsByBook | null;
+  odds_event_id?: string | null;
 };
