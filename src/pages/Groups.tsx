@@ -1,17 +1,73 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
-import { errorText, fmtEuros, parseScore, pickOutlook, ticketSummary, timeAgo, whenShort } from "../lib/format";
+import { errorText, ticketSummary, timeAgo } from "../lib/format";
 import { loadAllTickets, rememberGroup } from "../lib/data";
 import { AVATAR_COLORS } from "../lib/format";
-import type { Group, SharedTicket } from "../lib/types";
-import { Avatar, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
-import { SwipeRow } from "../components/SwipeRow";
-import { isLive } from "../components/LiveBoard";
+import type { Book, Group, SharedTicket } from "../lib/types";
+import { Avatar, BookBadge, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
 import { shareInvite } from "./GroupHome";
 
 type GroupRow = Group & { n: number; role: string };
+type Person = { id: string; display_name: string; avatar_emoji: string; avatar_color: string | null; bookmaker: Book; role: string };
+
+// Appui long (≈ 0,45 s) sans bouger : ouvre le menu du groupe. Un appui court ouvre le groupe.
+function useLongPress(onLong: () => void) {
+  const timer = useRef<number | undefined>(undefined);
+  const origin = useRef({ x: 0, y: 0 });
+  const fired = useRef(false);
+  const cancel = () => {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+  };
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      fired.current = false;
+      origin.current = { x: e.clientX, y: e.clientY };
+      cancel();
+      timer.current = window.setTimeout(() => {
+        fired.current = true;
+        try { navigator.vibrate?.(12); } catch { /* sans vibration */ }
+        onLong();
+      }, 450);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (timer.current && Math.hypot(e.clientX - origin.current.x, e.clientY - origin.current.y) > 8) cancel();
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onPointerLeave: cancel,
+    // Le menu contextuel du navigateur (appui long sur un lien) est remplacé par le nôtre
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onClickCapture: (e: React.MouseEvent) => {
+      if (fired.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        fired.current = false;
+      }
+    },
+  };
+}
+
+function GroupCard({ g, info, onLong, onOpen }: { g: GroupRow; info?: { open: number; last: string | null }; onLong: () => void; onOpen: () => void }) {
+  const press = useLongPress(onLong);
+  return (
+    <Link to={`/g/${g.id}`} draggable={false} className="group-row" onClick={onOpen} {...press}>
+      <span className="g-ico" style={{ background: tint(g.name) }} aria-hidden="true">{initials(g.name)}</span>
+      <span className="grow">
+        <b>{g.name}</b>
+        <small className="muted">
+          {g.n} membre{g.n > 1 ? "s" : ""}
+          {info?.last ? ` · actif ${timeAgo(info.last)}` : ""}
+        </small>
+      </span>
+      {info?.open ? <span className="pill s-open">{info.open} à venir</span> : null}
+      <Icon name="chev" size={18} />
+    </Link>
+  );
+}
 
 const tint = (name: string) => AVATAR_COLORS[[...name].reduce((s, c) => s + c.charCodeAt(0), 0) % AVATAR_COLORS.length];
 const initials = (name: string) =>
@@ -31,7 +87,8 @@ export default function Home() {
   const [mode, setMode] = useState<"create" | "join">("create");
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(params.get("erreur") ? "Ce lien d'invitation ne marche pas." : null);
-  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [menu, setMenu] = useState<GroupRow | null>(null);
+  const [people, setPeople] = useState<Person[] | null>(null);
   const [leaving, setLeaving] = useState<GroupRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -56,42 +113,31 @@ export default function Home() {
   }, [load]);
 
   const byGroup = useMemo(() => {
-    const m = new Map<string, { open: number; live: number; last: string | null }>();
+    const m = new Map<string, { open: number; last: string | null }>();
     for (const t of tickets ?? []) {
-      const s = ticketSummary(t.shared_picks, book, now);
-      const e = m.get(t.group_id) ?? { open: 0, live: 0, last: null };
-      if (s.status === "open" || s.status === "empty") e.open++;
-      if (s.status === "locked" && t.shared_picks.some(isLive)) e.live++;
+      const st = ticketSummary(t.shared_picks, book, now).status;
+      const e = m.get(t.group_id) ?? { open: 0, last: null };
+      if (st === "open" || st === "empty") e.open++;
       if (!e.last || t.updated_at > e.last) e.last = t.updated_at;
       m.set(t.group_id, e);
     }
     return m;
   }, [tickets, book, now]);
-  const gname = (id: string) => groups?.find((g) => g.id === id)?.name ?? "";
 
-  const liveTickets = (tickets ?? []).filter((t) => ticketSummary(t.shared_picks, book, now).status === "locked" && t.shared_picks.some(isLive));
-  const soon = (tickets ?? [])
-    .map((t) => ({ t, s: ticketSummary(t.shared_picks, book, now) }))
-    .filter((x) => x.s.status === "open" && x.s.lockAt && x.s.lockAt - now < 3 * 86400000)
-    .sort((a, b) => a.s.lockAt! - b.s.lockAt!)
-    .slice(0, 3);
-
-  // Bilan : mes tickets joués dont le résultat est connu
-  const bilan = useMemo(() => {
-    let played = 0, won = 0, net = 0;
-    for (const t of tickets ?? []) {
-      const mine = t.shared_stakes.find((s) => s.user_id === me);
-      if (!mine?.played) continue;
-      const s = ticketSummary(t.shared_picks, book, now);
-      if (s.status !== "won" && s.status !== "lost") continue;
-      played++;
-      if (s.status === "won" && s.total) {
-        won++;
-        net += Number(mine.stake) * s.total - Number(mine.stake);
-      } else net -= Number(mine.stake);
-    }
-    return { played, won, net };
-  }, [tickets, book, me, now]);
+  // Membres du groupe dont on ouvre le menu
+  useEffect(() => {
+    setPeople(null);
+    if (!menu) return;
+    let alive = true;
+    supabase
+      .from("group_members")
+      .select("role, profiles(id, display_name, avatar_emoji, avatar_color, bookmaker)")
+      .eq("group_id", menu.id)
+      .then(({ data }) => alive && setPeople(((data ?? []) as any[]).filter((r) => r.profiles).map((r) => ({ ...r.profiles, role: r.role }))));
+    return () => {
+      alive = false;
+    };
+  }, [menu]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -112,10 +158,10 @@ export default function Home() {
     const { error } = await supabase.rpc("leave_group", { p_group: g.id });
     setBusy(false);
     setLeaving(null);
+    setMenu(null);
     if (error) return toast(errorText(error));
     rememberGroup("");
     toast(`Tu as quitté « ${g.name} »`);
-    setOpenRow(null);
     load();
   }
 
@@ -140,70 +186,6 @@ export default function Home() {
           <Loading />
         ) : (
           <>
-            {liveTickets.length > 0 && (
-              <section className="home-sec">
-                <h2 className="sec-h live"><span className="live-dot" /> En direct</h2>
-                <ul className="home-cards">
-                  {liveTickets.map((t) => {
-                    const lives = t.shared_picks.filter(isLive);
-                    const p = lives[0];
-                    const sc = parseScore(p.score);
-                    const out = pickOutlook(p);
-                    return (
-                      <li key={t.id}>
-                        <Link to={`/g/${t.group_id}/t/${t.id}`} className={`hc live ${out ?? ""}`}>
-                          <span className="hc-top"><b>{t.title}</b><small>{gname(t.group_id)}</small></span>
-                          <span className="hc-score">
-                            <span>{p.home}</span>
-                            <b>{sc ? `${sc[0]} – ${sc[1]}` : "– –"}</b>
-                            <span className="right">{p.away}</span>
-                          </span>
-                          <span className="hc-foot">
-                            <span>{p.minute ? `${p.minute}'` : "En cours"}{lives.length > 1 ? ` · +${lives.length - 1} autre${lives.length > 2 ? "s" : ""} en direct` : ""}</span>
-                            {out && <span className={`lc-out ${out}`}>{out === "ok" ? "Dans les clous" : "À la peine"}</span>}
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            {soon.length > 0 && (
-              <section className="home-sec">
-                <h2 className="sec-h">À jouer bientôt</h2>
-                <ul className="home-cards">
-                  {soon.map(({ t, s }) => {
-                    const mine = t.shared_stakes.find((x) => x.user_id === me);
-                    return (
-                      <li key={t.id}>
-                        <Link to={`/g/${t.group_id}/t/${t.id}`} className="hc">
-                          <span className="hc-top"><b>{t.title}</b><small>{gname(t.group_id)}</small></span>
-                          <span className="hc-foot">
-                            <span><Icon name="lock" size={13} /> Se verrouille {whenShort(new Date(s.lockAt!).toISOString()).toLowerCase()}</span>
-                            <span className={`hc-played ${mine?.played ? "yes" : ""}`}>{mine?.played ? "Joué" : "Pas encore joué"}</span>
-                          </span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
-            {bilan.played > 0 && (
-              <section className="home-sec">
-                <h2 className="sec-h">Mon bilan</h2>
-                <div className="bilan">
-                  <span><small>Joués</small><b>{bilan.played}</b></span>
-                  <span><small>Gagnés</small><b>{bilan.won}</b></span>
-                  <span className={bilan.net >= 0 ? "pos" : "neg"}><small>Résultat</small><b>{bilan.net >= 0 ? "+" : "−"}{fmtEuros(Math.abs(bilan.net), 2)}</b></span>
-                </div>
-                <p className="muted small">Calculé sur les tickets que tu as joués et qui sont terminés, avec les cotes de ton bookmaker.</p>
-              </section>
-            )}
-
             <section className="home-sec">
               <h2 className="sec-h">Mes groupes</h2>
               {groups.length === 0 ? (
@@ -211,35 +193,13 @@ export default function Home() {
               ) : (
                 <>
                   <ul className="group-list">
-                    {groups.map((g) => {
-                      const info = byGroup.get(g.id);
-                      return (
-                        <li key={g.id}>
-                          <SwipeRow
-                            side="left"
-                            actions={[{ label: "Quitter", icon: "back", tone: "danger", onClick: () => setLeaving(g) }]}
-                            open={openRow === g.id}
-                            onOpenChange={(o) => setOpenRow(o ? g.id : null)}
-                          >
-                            <Link to={`/g/${g.id}`} draggable={false} className="group-row" onClick={() => rememberGroup(g.id)}>
-                              <span className="g-ico" style={{ background: tint(g.name) }} aria-hidden="true">{initials(g.name)}</span>
-                              <span className="grow">
-                                <b>{g.name}</b>
-                                <small className="muted">
-                                  {g.n} membre{g.n > 1 ? "s" : ""}
-                                  {info?.last ? ` · actif ${timeAgo(info.last)}` : ""}
-                                </small>
-                              </span>
-                              {info?.live ? <span className="pill s-live"><span className="live-dot" />{info.live} en direct</span>
-                                : info?.open ? <span className="pill s-open">{info.open} à venir</span> : null}
-                              <Icon name="chev" size={18} />
-                            </Link>
-                          </SwipeRow>
-                        </li>
-                      );
-                    })}
+                    {groups.map((g) => (
+                      <li key={g.id}>
+                        <GroupCard g={g} info={byGroup.get(g.id)} onLong={() => setMenu(g)} onOpen={() => rememberGroup(g.id)} />
+                      </li>
+                    ))}
                   </ul>
-                  <p className="hint left">Glisse un groupe vers la droite pour le quitter.</p>
+                  <p className="hint left">Appui long sur un groupe : membres, partage, quitter.</p>
                 </>
               )}
             </section>
@@ -264,6 +224,37 @@ export default function Home() {
         )}
       </main>
 
+      {menu && !leaving && (
+        <Sheet title={menu.name} onClose={() => setMenu(null)}>
+          <p className="muted small" style={{ marginBottom: 10 }}>{menu.n} membre{menu.n > 1 ? "s" : ""}</p>
+          {people === null ? (
+            <Loading inline />
+          ) : (
+            <ul className="players people">
+              {people.map((m) => (
+                <li key={m.id}>
+                  <Avatar emoji={m.avatar_emoji} color={m.avatar_color} size={36} />
+                  <span className="grow">
+                    <b>{m.display_name}{m.id === me && " (moi)"}</b>
+                    <small className="muted">{m.role === "admin" ? "Administrateur" : "Membre"}</small>
+                  </span>
+                  {m.role === "admin" && <span className="crown" title="Administrateur"><Icon name="crown" size={18} /></span>}
+                  <BookBadge book={m.bookmaker ?? "winamax_fr"} size={22} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="invite-box">
+            <span className="muted small">Code</span>
+            <b className="code">{menu.invite_code}</b>
+          </div>
+          <div className="row-btns">
+            <button className="btn" onClick={() => shareInvite(menu, toast)}><Icon name="share" size={18} /> Partager</button>
+            <button className="btn danger" onClick={() => setLeaving(menu)}><Icon name="back" size={18} /> Quitter</button>
+          </div>
+          <button className="btn primary block" style={{ marginTop: 10 }} onClick={() => { rememberGroup(menu.id); nav(`/g/${menu.id}`); }}>Ouvrir le groupe</button>
+        </Sheet>
+      )}
       {leaving && (
         <Sheet title={`Quitter « ${leaving.name} » ?`} onClose={() => setLeaving(null)}>
           <p className="muted">

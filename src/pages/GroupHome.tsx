@@ -204,7 +204,9 @@ function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: a
   const done = t.shared_picks.filter((p) => p.result !== "pending").length;
   const msgs = t.messages?.[0]?.count ?? 0;
   const liveNow = s.status === "locked" ? t.shared_picks.filter(isLive).length : 0;
-  const preview = t.shared_picks.map((p) => `${p.home} – ${p.away}`).join(", ");
+  const lockText = s.status === "open" && s.lockAt ? `Se verrouille ${whenShort(new Date(s.lockAt).toISOString()).toLowerCase()}`
+    : s.status === "locked" ? `${done}/${t.shared_picks.length} match${t.shared_picks.length > 1 ? "s" : ""} terminé${done > 1 ? "s" : ""}` : "";
+  const modeText = t.mode === "closed" ? `Fermé : ${t.created_by === me ? "toi seul choisis" : `${who(t.created_by).name} choisit`}` : "";
   return (
     <li>
       <Link to={`/g/${t.group_id}/t/${t.id}`} className={`ticket-card st-${s.status}`}>
@@ -212,14 +214,20 @@ function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: a
           <b className="tc-title">{t.title}</b>
           <span className={`pill s-${liveNow ? "live" : s.status}`}>{liveNow ? <span className="live-dot" /> : null}{liveNow ? "En direct" : STATUS_LABEL[s.status]}</span>
         </div>
-        <p className="tc-matches">{preview || "Ajoute le premier match"}</p>
-        {t.mode === "closed" && <p className="tc-mode"><Icon name="lock" size={12} /> Fermé : {t.created_by === me ? "toi seul choisis" : `${who(t.created_by).name} choisit`}</p>}
-        {s.status === "open" && s.lockAt && <p className="tc-lock">Se verrouille {whenShort(new Date(s.lockAt).toISOString()).toLowerCase()}</p>}
-        {s.status === "locked" && <p className="tc-lock">{done}/{t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""} terminé{done > 1 ? "s" : ""}</p>}
+        {t.shared_picks.length === 0 ? (
+          <p className="tc-matches">Ajoute le premier match</p>
+        ) : (
+          <p className="tc-matches">{t.shared_picks.map((p) => <span key={p.id}>{p.home} – {p.away}</span>)}</p>
+        )}
+        {(modeText || lockText) && (
+          <p className="tc-lock">
+            {t.mode === "closed" && <Icon name="lock" size={12} />}
+            {[modeText, lockText].filter(Boolean).join(" · ")}
+          </p>
+        )}
         <div className="tc-figures">
           <span className="fig">
-            <BookBadge book={book} size={18} />
-            <small>Cote</small>
+            <small><BookBadge book={book} size={14} /> Cote</small>
             <b>{fmtOdds(s.total)}</b>
           </span>
           <span className="fig">
@@ -232,11 +240,9 @@ function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: a
           </span>
         </div>
         <div className="tc-foot">
-          <span className="stackers">
-            <span className="muted">
-              {t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""}
-              {players.length > 0 && `, joué par ${players.map((x) => who(x.user_id).name).slice(0, 3).join(", ")}${players.length > 3 ? "…" : ""}`}
-            </span>
+          <span className="muted tc-who">
+            {t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""}
+            {players.length > 0 && ` · joué par ${players.map((x) => who(x.user_id).name).join(", ")}`}
           </span>
           <span className="counts">
             {msgs > 0 && <span><Icon name="chat" size={15} /> {msgs}</span>}

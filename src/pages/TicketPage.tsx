@@ -478,12 +478,6 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
           <span className="pr-meta">
             <span className={`pr-when ${st.cls}`}>{st.text}</span>
             {p.league && <span className="pr-league">{p.league}</span>}
-            {brief?.state === "loading" && <span className="brief-chip wait" aria-label="Analyse en cours"><Icon name="spark" size={12} /></span>}
-            {brief?.state === "ok" && (
-              <span className={`brief-chip ${brief.brief.pick === p.pick ? "same" : "diff"}`} title={brief.brief.pick === p.pick ? "L'analyse Betsy est du même avis" : "L'analyse Betsy préfère un autre choix"}>
-                <Icon name="spark" size={12} /> {outcomeShort(brief.brief.pick)}
-              </span>
-            )}
           </span>
           <span className="pr-teams">
             <span className={p.pick === "1" ? "chosen" : ""}><em>{p.home}</em>{sc && <b>{sc[0]}</b>}</span>
@@ -509,6 +503,12 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
           <span className="pr-by">
             {editText ?? `${by.name} : ${pickLabel(p)}`}
           </span>
+          {brief?.state === "loading" && <span className="brief-chip wait" aria-label="Analyse en cours"><Icon name="spark" size={12} /></span>}
+          {brief?.state === "ok" && (
+            <button className={`brief-chip ${brief.brief.pick === p.pick ? "same" : "diff"}`} onClick={onInfo} aria-label={brief.brief.pick === p.pick ? "L'analyse Betsy est du même avis" : "L'analyse Betsy préfère un autre choix"}>
+              <Icon name="spark" size={12} /> {outcomeShort(brief.brief.pick)}
+            </button>
+          )}
           <span className="votes">
             <button className={myVote === 1 ? "on" : ""} onClick={() => onVote(1)} aria-pressed={myVote === 1} aria-label="J'aime ce choix"><Icon name="up" size={14} />{up > 0 && <b>{up}</b>}</button>
             <button className={myVote === -1 ? "on down" : ""} onClick={() => onVote(-1)} aria-pressed={myVote === -1} aria-label="Je n'aime pas ce choix"><Icon name="down" size={14} />{down > 0 && <b>{down}</b>}</button>
