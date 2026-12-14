@@ -110,7 +110,7 @@ export function MatchInfo({ match, current, locked, live, event, book, onPick, o
                   </span>
                 </div>
                 <ul className="reasons">
-                  {brief.brief.reasons.map((r, i) => <li key={i}>{r}</li>)}
+                  {(brief.brief.reasons ?? []).map((r, i) => <li key={i}>{r}</li>)}
                 </ul>
                 <p className="caution"><Icon name="flag" size={14} /> {brief.brief.caution}</p>
                 <h4>Le match</h4>
@@ -202,7 +202,7 @@ export function MatchInfo({ match, current, locked, live, event, book, onPick, o
                 {OUTCOMES.map((o) => (
                   <button key={o} className={`odd ${current === o ? "on" : ""}`} onClick={() => onPick(o)}>
                     <small>{outcomeShort(o)}</small>
-                    <b>{fmtOdds(book ? event?.odds[book]?.[o] : null)}</b>
+                    <b>{fmtOdds(book ? event?.odds?.[book]?.[o] : null)}</b>
                   </button>
                 ))}
               </div>

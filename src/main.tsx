@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/archivo/wdth.css";
 import App from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { captureInstallPrompt } from "./lib/install";
 import "./styles.css";
 
@@ -17,6 +18,8 @@ captureInstallPrompt();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );
