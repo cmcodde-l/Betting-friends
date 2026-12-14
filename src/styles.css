@@ -836,3 +836,13 @@ html:has(.screen.auth) #root { height: auto; }
 /* Chat : quand on écrit (clavier ouvert), le résumé du ticket s'efface pour laisser les messages */
 .ticket-screen.typing .slip { display: none; }
 .ticket-screen.typing .tabs-wrap { padding-top: 2px; padding-bottom: 6px; }
+
+/* Chat : appui long sur un message, « Vu par », modification */
+.bubble { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.msg { flex-wrap: wrap; }
+.msg .seen { flex-basis: 100%; text-align: right; font-size: 11.5px; color: var(--ink-3); margin-top: 1px; padding-right: 4px; }
+.msg-preview { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 14.5px; color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+.composer { flex-wrap: wrap; }
+.editing-bar { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 650; color: var(--ink-2); padding: 0 4px 2px; }
+.editing-bar span { display: inline-flex; align-items: center; gap: 6px; }
+.editing-bar button { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 14px; background: var(--paper-2); }

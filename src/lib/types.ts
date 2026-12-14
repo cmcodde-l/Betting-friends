@@ -93,6 +93,7 @@ export type Message = {
   kind: "text" | "event" | "poll";
   body: string;
   created_at: string;
+  edited_at?: string | null;
 };
 
 export type Fixture = { id: string; commence_time: string; home_team: string; away_team: string; league: string | null };

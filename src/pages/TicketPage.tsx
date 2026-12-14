@@ -301,7 +301,7 @@ export default function TicketPage() {
             )}
             {showHint && canEdit && (
               <p className="hint" onClick={() => seenSwipeHint(true)}>
-                Touche un match pour son analyse, 1, N ou 2 pour changer le choix. Glisse-le vers la gauche pour le remplacer ou le retirer.
+                Touche un match pour son analyse, 1, N ou 2 pour changer le choix. Touche ✕ pour retirer un match.
               </p>
             )}
             <ActivityList items={activity} who={who} />

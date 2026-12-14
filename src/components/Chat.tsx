@@ -3,7 +3,8 @@ import { notify, supabase } from "../lib/supabase";
 import { useRealtime } from "../lib/data";
 import { errorText, timeOf } from "../lib/format";
 import type { Message } from "../lib/types";
-import { Avatar, Icon, Loading, useToast } from "./ui";
+import { Avatar, Icon, Loading, Sheet, useToast } from "./ui";
+import { useLongPress } from "../lib/longPress";
 
 // Chat d'un ticket : la liste défile seule, la zone de saisie reste en bas de l'écran
 export function Chat({ ticketId, me, who, onCount, onTyping }: {
@@ -20,13 +21,16 @@ export function Chat({ ticketId, me, who, onCount, onTyping }: {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [reads, setReads] = useState<Record<string, string>>({});
+  const [menu, setMenu] = useState<Message | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
   const countCb = useRef(onCount);
   countCb.current = onCount;
 
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from("messages")
-      .select("id, group_id, shared_ticket_id, user_id, kind, body, created_at")
+      .select("id, group_id, shared_ticket_id, user_id, kind, body, created_at, edited_at")
       .eq("shared_ticket_id", ticketId)
       .order("created_at", { ascending: false })
       .limit(200);
@@ -39,7 +43,29 @@ export function Chat({ ticketId, me, who, onCount, onTyping }: {
   useEffect(() => {
     load();
   }, [load]);
-  useRealtime(`chat-${ticketId}`, [{ table: "messages", filter: `shared_ticket_id=eq.${ticketId}`, event: "INSERT" }], load);
+  // Qui a lu jusqu'où (« Vu par »)
+  const loadReads = useCallback(async () => {
+    const { data } = await supabase.from("chat_reads").select("user_id, read_at").eq("shared_ticket_id", ticketId);
+    setReads(Object.fromEntries((data ?? []).map((r: any) => [r.user_id, r.read_at])));
+  }, [ticketId]);
+  useEffect(() => { loadReads(); }, [loadReads]);
+  const markRead = useCallback(() => {
+    if (document.visibilityState === "visible") supabase.rpc("mark_chat_read", { p_ticket: ticketId }).then(() => {});
+  }, [ticketId]);
+  useRealtime(`chat-${ticketId}`, [
+    { table: "messages", filter: `shared_ticket_id=eq.${ticketId}` }, // nouveaux, modifiés, supprimés
+    { table: "chat_reads", filter: `shared_ticket_id=eq.${ticketId}` },
+  ], (payload) => {
+    if (payload?.table === "chat_reads") loadReads();
+    else { load(); markRead(); }
+  });
+  useEffect(() => {
+    markRead();
+    const onVis = () => markRead();
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [markRead]);
+  useEffect(() => { if (messages) markRead(); }, [messages?.length, markRead]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reste collé en bas quand on y est déjà (ou quand on vient d'écrire)
   useLayoutEffect(() => {
@@ -63,12 +89,24 @@ export function Chat({ ticketId, me, who, onCount, onTyping }: {
     e?.preventDefault();
     const body = text.trim();
     if (!body || sending) return;
+    if (editing) {
+      if (body === editing.body) { setEditing(null); setText(""); return; }
+      setSending(true);
+      const { error: upErr } = await supabase.from("messages").update({ body }).eq("id", editing.id);
+      setSending(false);
+      if (upErr) return toast(errorText(upErr));
+      setMessages((m) => m && m.map((x) => (x.id === editing.id ? { ...x, body, edited_at: new Date().toISOString() } : x)));
+      setEditing(null);
+      setText("");
+      if (input.current) input.current.style.height = "auto";
+      return;
+    }
     setSending(true);
     stick.current = true;
     const { data, error } = await supabase
       .from("messages")
       .insert({ shared_ticket_id: ticketId, user_id: me, kind: "text", body })
-      .select("id, group_id, shared_ticket_id, user_id, kind, body, created_at")
+      .select("id, group_id, shared_ticket_id, user_id, kind, body, created_at, edited_at")
       .single();
     setSending(false);
     if (error) return toast(errorText(error));
@@ -77,6 +115,30 @@ export function Chat({ ticketId, me, who, onCount, onTyping }: {
     notify("message", data.id);
     input.current?.focus();
   }
+
+  async function remove(m: Message) {
+    setMenu(null);
+    setMessages((cur) => cur && cur.filter((x) => x.id !== m.id));
+    const { error } = await supabase.from("messages").delete().eq("id", m.id);
+    if (error) { toast(errorText(error)); load(); }
+  }
+  function startEdit(m: Message) {
+    setMenu(null);
+    setEditing(m);
+    setText(m.body);
+    window.setTimeout(() => {
+      const el = input.current;
+      if (el) { el.focus(); el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 120) + "px"; }
+    }, 50);
+  }
+  async function copy(m: Message) {
+    setMenu(null);
+    try { await navigator.clipboard.writeText(m.body); toast("Message copié"); } catch { toast("Copie impossible"); }
+  }
+
+  // « Vu par » sous mon dernier message
+  const lastMine = messages ? [...messages].reverse().find((m) => m.user_id === me) : undefined;
+  const seenBy = lastMine ? Object.entries(reads).filter(([uid, at]) => uid !== me && Date.parse(at) >= Date.parse(lastMine.created_at)).map(([uid]) => who(uid).name) : [];
 
   return (
     <>
@@ -102,24 +164,37 @@ export function Chat({ ticketId, me, who, onCount, onTyping }: {
               return (
                 <li key={m.id} className={`msg ${mine ? "mine" : ""} ${first ? "first" : ""}`}>
                   {!mine && (first ? <Avatar emoji={w.emoji} color={w.color} size={28} /> : <span className="avatar-gap" />)}
-                  <div className="bubble">
-                    {!mine && first && <b className="who">{w.name}</b>}
-                    <span className="body">{m.body}</span>
-                    <time>{timeOf(m.created_at)}</time>
-                  </div>
+                  <Bubble m={m} mine={mine} first={first} name={w.name} onLong={() => setMenu(m)} />
+                  {lastMine?.id === m.id && <span className="seen">{seenBy.length ? `Vu par ${seenBy.join(", ")}` : "Envoyé"}</span>}
                 </li>
               );
             })}
           </ol>
         )}
       </div>
+      {menu && (
+        <Sheet title="Message" onClose={() => setMenu(null)} top>
+          <p className="msg-preview">{menu.body.length > 140 ? menu.body.slice(0, 140) + "…" : menu.body}</p>
+          <div className="menu">
+            {menu.user_id === me && <button onClick={() => startEdit(menu)}><Icon name="pen" /> Modifier</button>}
+            <button onClick={() => copy(menu)}><Icon name="copy" /> Copier</button>
+            {menu.user_id === me && <button className="danger" onClick={() => remove(menu)}><Icon name="trash" /> Supprimer le message</button>}
+          </div>
+        </Sheet>
+      )}
       <form className="dock composer" onSubmit={send}>
+        {editing && (
+          <div className="editing-bar">
+            <span><Icon name="pen" size={14} /> Modification du message</span>
+            <button type="button" onClick={() => { setEditing(null); setText(""); if (input.current) input.current.style.height = "auto"; }} aria-label="Annuler la modification"><Icon name="x" size={16} /></button>
+          </div>
+        )}
         <textarea
           ref={input}
           rows={1}
           value={text}
           maxLength={1000}
-          placeholder="Écris un message…"
+          placeholder={editing ? "Modifie ton message…" : "Écris un message…"}
           aria-label="Message"
           onFocus={() => onTyping?.(true)}
           onBlur={() => onTyping?.(false)}
@@ -140,5 +215,16 @@ export function Chat({ ticketId, me, who, onCount, onTyping }: {
         </button>
       </form>
     </>
+  );
+}
+
+function Bubble({ m, mine, first, name, onLong }: { m: Message; mine: boolean; first: boolean; name: string; onLong: () => void }) {
+  const press = useLongPress(onLong);
+  return (
+    <div className="bubble" {...press}>
+      {!mine && first && <b className="who">{name}</b>}
+      <span className="body">{m.body}</span>
+      <time>{m.edited_at ? "modifié · " : ""}{timeOf(m.created_at)}</time>
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Book } from "../lib/types";
 import { BOOKS } from "../lib/format";
@@ -22,6 +23,7 @@ const PATHS: Record<string, string> = {
   more: "M6 12h.01M12 12h.01M18 12h.01",
   users: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 010 6M18 14c2 .5 3 2.5 3 5",
   pen: "M4 20h4L19 9l-4-4L4 16z",
+  copy: "M9 9h11v11H9z M5 15V4h11",
   minus: "M5 12h14",
   lock: "M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z",
   info: "M12 8h.01M11 12h1v5h1M12 3a9 9 0 100 18 9 9 0 000-18z",
@@ -47,7 +49,8 @@ export function Sheet({ title, onClose, children, tall, top }: { title?: string;
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
+  // Rendu directement dans <body> : sur iPhone, une fenêtre « fixed » à l'intérieur d'une zone défilante peut ne plus répondre au toucher
+  return createPortal(
     <div className={`sheet-backdrop ${top ? "top" : ""}`} onClick={onClose}>
       <div className={`sheet ${tall ? "tall" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-head">
@@ -56,7 +59,8 @@ export function Sheet({ title, onClose, children, tall, top }: { title?: string;
         </div>
         <div className="sheet-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
