@@ -68,9 +68,9 @@ export default function GroupHome() {
 
   async function create(mode: "open" | "closed") {
     setBusy(true);
-    // Nom du ticket : date + créateur, ex. « Lun. 14 déc. – Karim »
+    // Nom du ticket : la date, ex. « Lun. 14 déc. » (le créateur est affiché sur la carte)
     const date = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short" });
-    const title = `${date.charAt(0).toUpperCase()}${date.slice(1)} – ${profile?.display_name ?? "Moi"}`.slice(0, 60);
+    const title = `${date.charAt(0).toUpperCase()}${date.slice(1)}`;
     const { data, error } = await supabase.from("shared_tickets").insert({ group_id: group.id, created_by: me, title, mode }).select("id").single();
     setBusy(false);
     if (error) return toast(errorText(error));

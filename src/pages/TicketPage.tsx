@@ -474,8 +474,10 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
       : `${editor.name} a changé ${outcomeShort(edit.detail.from_pick ?? "1")} → ${outcomeShort(edit.detail.pick ?? "1")}`
     : null;
 
+  const [menu, setMenu] = useState(false);
   return (
-    <SwipeRow actions={actions} open={open} onOpenChange={onOpenChange}>
+    <>
+    <SwipeRow actions={[]} open={open} onOpenChange={onOpenChange}>
       <div className={`pick-row res-${p.result} ${st.cls === "live" ? "live" : ""} ${outlook ? `out-${outlook}` : ""}`}>
         <button className="pr-info" onClick={onInfo} aria-label={`Infos sur ${p.home} – ${p.away}`}>
           <span className="pr-meta">
@@ -513,12 +515,25 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
             </button>
           )}
           <span className="votes">
+            {actions.length > 0 && <button className="more-btn" onClick={() => setMenu(true)} aria-label={`Actions sur ${p.home} – ${p.away}`}><Icon name="more" size={16} /></button>}
             <button className={myVote === 1 ? "on" : ""} onClick={() => onVote(1)} aria-pressed={myVote === 1} aria-label="J'aime ce choix"><Icon name="up" size={14} />{up > 0 && <b>{up}</b>}</button>
             <button className={myVote === -1 ? "on down" : ""} onClick={() => onVote(-1)} aria-pressed={myVote === -1} aria-label="Je n'aime pas ce choix"><Icon name="down" size={14} />{down > 0 && <b>{down}</b>}</button>
           </span>
         </div>
       </div>
     </SwipeRow>
+    {menu && (
+      <Sheet title={`${p.home} – ${p.away}`} onClose={() => setMenu(false)}>
+        <div className="menu">
+          {actions.map((a) => (
+            <button key={a.label} className={a.tone === "danger" || a.tone === "loss" ? "danger" : ""} onClick={() => { setMenu(false); a.onClick(); }}>
+              <Icon name={a.icon} /> {a.label === "Retirer" ? "Retirer ce match" : a.label === "Remplacer" ? "Remplacer par un autre match" : a.label === "Gagné" ? "Marquer gagné" : a.label === "Perdu" ? "Marquer perdu" : "Annuler le résultat"}
+            </button>
+          ))}
+        </div>
+      </Sheet>
+    )}
+    </>
   );
 }
 
@@ -640,9 +655,9 @@ function StakeStepper({ value, onChange }: { value: number; onChange: (v: number
 function RenameSheet({ title, onClose, onSave }: { title: string; onClose: () => void; onSave: (t: string) => void }) {
   const [v, setV] = useState(title);
   return (
-    <Sheet title="Nom du ticket" onClose={onClose}>
+    <Sheet title="Nom du ticket" onClose={onClose} top>
       <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) onSave(v.trim()); }}>
-        <input className="input" autoFocus value={v} maxLength={60} onChange={(e) => setV(e.target.value)} aria-label="Nom du ticket" />
+        <input className="input" value={v} maxLength={60} onChange={(e) => setV(e.target.value)} aria-label="Nom du ticket" />
         <button className="btn primary block" style={{ marginTop: 12 }} disabled={!v.trim()}>Enregistrer</button>
       </form>
     </Sheet>

@@ -40,14 +40,15 @@ export function Icon({ name, size = 20 }: { name: keyof typeof PATHS | string; s
   );
 }
 
-export function Sheet({ title, onClose, children, tall }: { title?: string; onClose: () => void; children: ReactNode; tall?: boolean }) {
+// top : fenêtre posée en haut de l'écran (saisie de texte), toujours au-dessus du clavier
+export function Sheet({ title, onClose, children, tall, top }: { title?: string; onClose: () => void; children: ReactNode; tall?: boolean; top?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className={`sheet-backdrop ${top ? "top" : ""}`} onClick={onClose}>
       <div className={`sheet ${tall ? "tall" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-head">
           {title && <h2>{title}</h2>}
