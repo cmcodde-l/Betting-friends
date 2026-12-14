@@ -4,16 +4,16 @@ export function hasGeminiKey(): boolean {
 }
 
 export function geminiModel(): string {
-  return Deno.env.get("GEMINI_BRIEF_MODEL") ?? "gemini-4-hydrogen";
+  return Deno.env.get("GEMINI_BRIEF_MODEL") ?? "gemini-3.1-flash-lite";
 }
 
 type Json = Record<string, unknown>;
 
 // Le champ qui porte le schéma a changé d'une version de l'API à l'autre : on essaie les deux
 // écritures, puis un simple « réponds en JSON » dans le prompt si le schéma est refusé.
-// Gemini 4 Hydrogen réfléchit à fond par défaut (niveau « high ») : pour une fiche de match on le met sur « low »,
-// ce qui garde la qualité et coûte beaucoup moins. Les jetons de réflexion comptent dans maxOutputTokens.
-const THINK = { thinkingConfig: { thinkingLevel: "low" } };
+// Réflexion au minimum : une fiche de match n'a pas besoin de raisonner longuement, et les jetons de réflexion se paient.
+// Si le modèle refuse ce réglage, la 2e écriture de la requête n'en demande aucun.
+const THINK = { thinkingConfig: { thinkingLevel: "minimal" } };
 
 export function geminiBodies(opts: { system: string; user: string; schema: Json; maxTokens: number }): Json[] {
   const base = {

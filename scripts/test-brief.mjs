@@ -33,7 +33,7 @@ eq(b.parseBrief(JSON.stringify({ ...good, match: "x".repeat(5000) })).match.leng
 
 const bodies = b.geminiBodies({ system: "S", user: "U", schema: b.BRIEF_SCHEMA, maxTokens: 100 });
 eq(bodies.length, 4, "quatre écritures de la requête");
-eq(bodies[0].generationConfig.thinkingConfig.thinkingLevel, "low", "réflexion réduite (1re écriture)");
+eq(bodies[0].generationConfig.thinkingConfig.thinkingLevel, "minimal", "réflexion minimale (1re écriture)");
 eq(bodies[1].generationConfig.thinkingConfig, undefined, "2e écriture sans réglage de réflexion");
 eq(bodies[0].generationConfig.responseJsonSchema.required.includes("pick"), true, "schéma dans la 1re écriture");
 eq(bodies[2].generationConfig.responseFormat.text.mimeType, "application/json", "schéma dans la 3e écriture");
