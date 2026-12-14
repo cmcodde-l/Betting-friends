@@ -827,3 +827,7 @@ html:has(.screen.auth) #root { height: auto; }
 /* Fenêtre de saisie en haut : visible et au-dessus du clavier */
 .sheet-backdrop.top { align-items: flex-start; height: var(--vvh, 100dvh); bottom: auto; }
 .sheet-backdrop.top .sheet { margin-top: calc(10px + env(safe-area-inset-top)); border-radius: 20px; max-width: 520px; width: calc(100% - 20px); max-height: calc(var(--vvh, 100dvh) - 30px); }
+.pick-row { position: relative; }
+.pr-rm { position: absolute; top: 5px; right: 6px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 13px; background: var(--paper-2); color: var(--ink-2); z-index: 1; }
+.pr-rm:active { background: var(--loss); color: #fff; }
+.pick-row.has-rm .odds3 { margin-top: 20px; }

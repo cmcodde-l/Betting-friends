@@ -474,11 +474,12 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
       : `${editor.name} a changé ${outcomeShort(edit.detail.from_pick ?? "1")} → ${outcomeShort(edit.detail.pick ?? "1")}`
     : null;
 
-  const [menu, setMenu] = useState(false);
+  const canRemove = !locked && canEdit;
   return (
     <>
     <SwipeRow actions={[]} open={open} onOpenChange={onOpenChange}>
-      <div className={`pick-row res-${p.result} ${st.cls === "live" ? "live" : ""} ${outlook ? `out-${outlook}` : ""}`}>
+      <div className={`pick-row ${canRemove ? "has-rm" : ""} res-${p.result} ${st.cls === "live" ? "live" : ""} ${outlook ? `out-${outlook}` : ""}`}>
+        {canRemove && <button className="pr-rm" onClick={onRemove} aria-label={`Retirer ${p.home} – ${p.away}`}><Icon name="x" size={14} /></button>}
         <button className="pr-info" onClick={onInfo} aria-label={`Infos sur ${p.home} – ${p.away}`}>
           <span className="pr-meta">
             <span className={`pr-when ${st.cls}`}>{st.text}</span>
@@ -515,24 +516,12 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
             </button>
           )}
           <span className="votes">
-            {actions.length > 0 && <button className="more-btn" onClick={() => setMenu(true)} aria-label={`Actions sur ${p.home} – ${p.away}`}><Icon name="more" size={16} /></button>}
             <button className={myVote === 1 ? "on" : ""} onClick={() => onVote(1)} aria-pressed={myVote === 1} aria-label="J'aime ce choix"><Icon name="up" size={14} />{up > 0 && <b>{up}</b>}</button>
             <button className={myVote === -1 ? "on down" : ""} onClick={() => onVote(-1)} aria-pressed={myVote === -1} aria-label="Je n'aime pas ce choix"><Icon name="down" size={14} />{down > 0 && <b>{down}</b>}</button>
           </span>
         </div>
       </div>
     </SwipeRow>
-    {menu && (
-      <Sheet title={`${p.home} – ${p.away}`} onClose={() => setMenu(false)}>
-        <div className="menu">
-          {actions.map((a) => (
-            <button key={a.label} className={a.tone === "danger" || a.tone === "loss" ? "danger" : ""} onClick={() => { setMenu(false); a.onClick(); }}>
-              <Icon name={a.icon} /> {a.label === "Retirer" ? "Retirer ce match" : a.label === "Remplacer" ? "Remplacer par un autre match" : a.label === "Gagné" ? "Marquer gagné" : a.label === "Perdu" ? "Marquer perdu" : "Annuler le résultat"}
-            </button>
-          ))}
-        </div>
-      </Sheet>
-    )}
     </>
   );
 }
