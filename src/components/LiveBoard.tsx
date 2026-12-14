@@ -1,5 +1,7 @@
-import { fmtOdds, oddOf, outcomeShort, OUTCOMES, parseScore, pickLabel, pickOutlook, started, whenShort } from "../lib/format";
-import type { Book, Outcome, TicketPick } from "../lib/types";
+import { fmtOdds, oddOf, outcomeShort, OUTCOMES, parseScore, pickOutlook, started, whenShort } from "../lib/format";
+import type { Book, TicketPick } from "../lib/types";
+import type { BriefEntry } from "../lib/briefs";
+import { forecast } from "../lib/liveModel";
 
 // Ticket verrouillé : où en est chaque match, d'un coup d'œil, avec les matchs en direct en grand.
 // En direct : signalé par le bookmaker, ou commencé il y a moins de 3 h sans résultat connu
@@ -14,7 +16,7 @@ function segment(p: TicketPick): string {
   return isLive(p) ? "live" : waiting(p) ? "wait" : "todo";
 }
 
-export function LiveBoard({ picks, book, onOpen }: { picks: TicketPick[]; book: Book; onOpen: (p: TicketPick) => void }) {
+export function LiveBoard({ picks, book, briefs, onOpen }: { picks: TicketPick[]; book: Book; briefs?: Map<string, BriefEntry>; onOpen: (p: TicketPick) => void }) {
   const won = picks.filter((p) => p.result === "won").length;
   const lost = picks.filter((p) => p.result === "lost").length;
   const live = picks.filter(isLive);
@@ -42,39 +44,42 @@ export function LiveBoard({ picks, book, onOpen }: { picks: TicketPick[]; book: 
       {live.map((p) => {
         const sc = parseScore(p.score);
         const out = pickOutlook(p);
-        const now: Outcome | null = sc ? (sc[0] > sc[1] ? "1" : sc[0] < sc[1] ? "2" : "X") : null;
         const min = p.minute ?? null;
-        const pct = min === null ? null : Math.max(2, Math.min(100, (min / 90) * 100));
+        const pct = min === null ? 0 : Math.max(2, Math.min(100, (min / 90) * 100));
+        const f = forecast(p, book);
+        const be = briefs?.get(p.event_id);
+        const betsy = be?.state === "ok" ? be.brief.pick : null;
+        const top = f?.scores[0];
         return (
-          <button key={p.id} className={`live-card ${out ?? ""}`} onClick={() => onOpen(p)} aria-label={`${p.home} ${sc ? sc.join(" à ") : ""} ${p.away}`}>
+          <button key={p.id} className={`live-card ${out ?? ""}`} onClick={() => onOpen(p)}>
+            <i className="lc-line" style={{ width: `${pct}%` }} aria-hidden="true" />
             <span className="lc-top">
               <span className="lc-tag"><span className="live-dot" /> {min === null ? "En cours" : min > 90 ? `90+${min - 90}'` : `${min}'`}</span>
               <span className="lc-league">{p.league}</span>
+              <span className={`lc-mine ${out ?? ""}`}>Mon choix {outcomeShort(p.pick)} · {fmtOdds(oddOf(p.odds, book, p.pick))}</span>
             </span>
-            {pct !== null && (
-              <span className="lc-clock" aria-hidden="true">
-                <i style={{ width: `${pct}%` }} />
-                <b style={{ left: `${pct}%` }} />
-                <em>45'</em>
-              </span>
-            )}
             <span className="lc-score">
               <span className={`lc-team ${p.pick === "1" ? "chosen" : ""}`}>{p.home}</span>
               <b className="lc-num">{sc ? <>{sc[0]}<i>–</i>{sc[1]}</> : "– –"}</b>
               <span className={`lc-team right ${p.pick === "2" ? "chosen" : ""}`}>{p.away}</span>
             </span>
-            <span className="lc-strip" aria-label={out ? (out === "ok" ? "Ton choix est bon pour l'instant" : "Ton choix est battu pour l'instant") : undefined}>
-              {OUTCOMES.map((o) => (
-                <span key={o} className={`${now === o ? "now" : ""} ${p.pick === o ? "mine" : ""}`}>
-                  <b>{outcomeShort(o)}</b>
-                  <small>{now === o ? "Score actuel" : ""}{now === o && p.pick === o ? " · " : ""}{p.pick === o ? "Ton choix" : ""}</small>
+            {f ? (
+              <>
+                <span className="lc-prob" role="img" aria-label={`Probabilités : ${OUTCOMES.map((o) => `${outcomeShort(o)} ${Math.round(f.win[o] * 100)} %`).join(", ")}`}>
+                  {OUTCOMES.map((o) => (
+                    <span key={o} className={`${o === "1" ? "h" : o === "X" ? "d" : "a"} ${p.pick === o ? "mine" : ""}`} style={{ flexGrow: Math.max(f.win[o], 0.08) }}>
+                      <b>{outcomeShort(o)}</b> {Math.round(f.win[o] * 100)} %
+                    </span>
+                  ))}
                 </span>
-              ))}
-            </span>
-            <span className="lc-foot">
-              <span>{pickLabel(p)} · <b>{fmtOdds(oddOf(p.odds, book, p.pick))}</b></span>
-              {out && <span className={`lc-out ${out}`}>{out === "ok" ? "Dans les clous" : "À la peine"}</span>}
-            </span>
+                <span className="lc-foot">
+                  <span>Score final probable <b>{top?.score}</b> ({Math.round((top?.p ?? 0) * 100)} %)</span>
+                  {betsy && <span className="lc-betsy">✦ Betsy avait dit {outcomeShort(betsy)}</span>}
+                </span>
+              </>
+            ) : betsy ? (
+              <span className="lc-foot"><span className="muted-on-dark">Probabilités indisponibles (cotes manquantes)</span><span className="lc-betsy">✦ Betsy avait dit {outcomeShort(betsy)}</span></span>
+            ) : null}
           </button>
         );
       })}

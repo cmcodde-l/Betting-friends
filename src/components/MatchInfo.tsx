@@ -4,6 +4,7 @@ import { loadMatchInfo } from "../lib/data";
 import { fmtOdds, formStats, OUTCOMES, outcomeShort, whenShort } from "../lib/format";
 import type { Book, Brief, Fixture, MatchEvent, Outcome, Result } from "../lib/types";
 import { Icon, Loading, Sheet } from "./ui";
+import type { LiveForecast } from "../lib/liveModel";
 
 type Info = { event: MatchEvent | null; fixtures: Fixture[]; results: Result[] };
 type BriefState = { status: "loading" } | { status: "ok"; brief: Brief; at: string } | { status: "no_key" } | { status: "error"; message: string };
@@ -23,7 +24,8 @@ export type InfoMatch = {
 // Fiche d'un match : l'analyse (équipes, match, recommandation, sans les cotes),
 // puis les données sur lesquelles elle s'appuie (forme, classement, résultats, calendrier).
 // Ouverte depuis le ticket (remplacer / retirer) ou depuis la sélection (ajouter avec 1, N ou 2).
-export function MatchInfo({ match, current, locked, event, book, onPick, onReplace, onRemove, onClose }: {
+export function MatchInfo({ match, current, locked, live, event, book, onPick, onReplace, onRemove, onClose }: {
+  live?: LiveForecast | null; // probabilités en direct (match en cours)
   match: InfoMatch;
   current?: Outcome | null; // choix actuel dans le ticket
   locked?: boolean;
@@ -63,8 +65,35 @@ export function MatchInfo({ match, current, locked, event, book, onPick, onRepla
             {pick.status === "ended" && pick.score && <b> Terminé {pick.score}</b>}
           </p>
 
+          {pick.status === "live" && (
+            <section className="info-card livebox">
+              <h3><span className="live-dot" /> En direct{pick.minute ? ` · ${pick.minute}'` : ""}</h3>
+              {live ? (
+                <>
+                  <div className="lv-bars">
+                    {OUTCOMES.map((o) => (
+                      <div key={o} className={`lv-bar ${current === o ? "mine" : ""}`}>
+                        <span className="lv-l">{o === "1" ? home : o === "2" ? away : "Match nul"}{current === o ? " · ton choix" : ""}</span>
+                        <span className="lv-track"><i style={{ width: `${Math.round(live.win[o] * 100)}%` }} /><u style={{ left: `${Math.round(live.pre[o] * 100)}%` }} /></span>
+                        <b>{Math.round(live.win[o] * 100)} %</b>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="muted small">Le trait vertical = probabilité avant le match (d'après les cotes).</p>
+                  <h4>Scores finaux les plus probables</h4>
+                  <ul className="lv-scores">
+                    {live.scores.map((x) => <li key={x.score}><b>{x.score}</b><span>{Math.round(x.p * 100)} %</span></li>)}
+                  </ul>
+                  <p className="muted small">Buts encore attendus : {home} {live.goalsLeft[0].toFixed(1)} · {away} {live.goalsLeft[1].toFixed(1)}. Calcul à partir du score, de la minute et des cotes d'avant-match : pas de stats de tirs ni de possession, aucune garantie.</p>
+                </>
+              ) : (
+                <p className="muted">Probabilités indisponibles (score ou cotes manquants).</p>
+              )}
+            </section>
+          )}
+
           <section className="info-card brief">
-            <h3><Icon name="spark" size={16} /> L'analyse Betsy</h3>
+            <h3><Icon name="spark" size={16} /> {pick.status === "prematch" || !pick.status ? "L'analyse Betsy" : "Avis initial de Betsy"}</h3>
             {brief.status === "loading" ? (
               <div className="brief-loading"><div className="spinner" /> <span className="muted">Betsy analyse le match…</span></div>
             ) : brief.status === "no_key" ? (

@@ -56,7 +56,14 @@ export default function Login() {
   }
 
   return (
-    <div className="screen auth">
+    <div
+      className="screen auth"
+      onFocus={(e) => {
+        // Le clavier mobile se lève : on recentre le champ une fois la fenêtre redimensionnée
+        const el = e.target as HTMLElement;
+        if (el.tagName === "INPUT") window.setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 320);
+      }}
+    >
       <main className="scroll auth-main">
         <div className="brand">
           <Logo size={64} />

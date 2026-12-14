@@ -59,10 +59,14 @@ export function SwipeRow({ actions, children, open, onOpenChange, side = "right"
     if (!s || s.axis !== "h") return;
     swallowClick.current = !cancelled;
     const pos = x.current;
-    const v = sg * s.v; // vitesse dans le sens de l'ouverture
-    if (v > 0.35) settle(true); // geste rapide qui ouvre
-    else if (v < -0.35) settle(false); // geste rapide qui referme
-    else settle(sg * pos > width * (s.base !== 0 ? 0.6 : 0.35));
+    // La vitesse ne compte que si le doigt bougeait encore au moment où il se lève (sinon c'est un simple relâchement)
+    const fresh = performance.now() - s.lt < 90;
+    const v = fresh ? sg * s.v : 0;
+    const open = sg * pos > 0;
+    if (cancelled && s.base === 0 && sg * pos < width * 0.5) settle(false);
+    else if (v > 0.45) settle(true); // geste rapide qui ouvre
+    else if (v < -0.7 && open) settle(false); // vrai geste rapide qui referme
+    else settle(sg * pos > width * (s.base !== 0 ? 0.55 : 0.3));
   };
 
   return (
@@ -89,12 +93,14 @@ export function SwipeRow({ actions, children, open, onOpenChange, side = "right"
           if (!s || e.pointerId !== s.id) return;
           const dx = e.clientX - s.x0, dy = e.clientY - s.y0;
           if (!s.axis) {
-            if (Math.abs(dx) >= 6 && Math.abs(dx) > Math.abs(dy)) {
+            // On attend un vrai mouvement (≈ 10 px) avant de trancher, et l'horizontal gagne à égalité
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+            if (Math.abs(dx) * 1.15 >= Math.abs(dy)) {
               s.axis = "h";
               try {
                 (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
               } catch { /* sans capture, le geste marche quand même */ }
-            } else if (Math.abs(dy) >= 8) {
+            } else {
               s.axis = "v";
             }
           }

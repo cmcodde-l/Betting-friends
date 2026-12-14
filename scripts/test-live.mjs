@@ -1,0 +1,20 @@
+// Test du modèle de probabilités en direct (compilé à la volée avec esbuild)
+import { build } from "esbuild";
+import assert from "node:assert/strict";
+const out = "/tmp/liveModel.mjs";
+await build({ entryPoints: ["src/lib/liveModel.ts"], bundle: true, format: "esm", outfile: out, platform: "node", logLevel: "silent" });
+const { forecast, expectedGoals, finalOutcome } = await import(out);
+const mk = (score, minute, odds = { "1": 2, X: 3.4, "2": 3.8 }) => ({ score, minute, status: "live", result: "pending", odds: { winamax_fr: odds } });
+const sum = (f) => f.win["1"] + f.win.X + f.win["2"];
+let n = 0;
+const t = (name, fn) => { fn(); n++; };
+t("somme = 1", () => assert.ok(Math.abs(sum(forecast(mk("0-0", 0), "winamax_fr")) - 1) < 1e-9));
+t("avant-match ≈ cotes sans marge", () => { const f = forecast(mk("0-0", 0), "winamax_fr"); assert.ok(Math.abs(f.win["1"] - f.pre["1"]) < 0.03, `${f.win["1"]} vs ${f.pre["1"]}`); });
+t("mener 1-0 à la 80' → très favori", () => assert.ok(forecast(mk("1-0", 80), "winamax_fr").win["1"] > 0.85));
+t("mené 0-2 à la 85' → quasi perdu", () => assert.ok(forecast(mk("0-2", 85), "winamax_fr").win["1"] < 0.03));
+t("1-1 à la 90' → nul très probable", () => assert.ok(forecast(mk("1-1", 90), "winamax_fr").win.X > 0.85));
+t("score probable à la 90' = score actuel", () => assert.equal(forecast(mk("2-1", 90), "winamax_fr").scores[0].score, "2–1"));
+t("favori net → plus de buts domicile", () => { const [h, a] = expectedGoals({ "1": 1.3, X: 5, "2": 9 }); assert.ok(h > a + 1); });
+t("sans cotes ou sans score → null", () => { assert.equal(forecast({ ...mk("1-0", 10), odds: {} }, "winamax_fr"), null); assert.equal(forecast(mk(null, 10), "winamax_fr"), null); });
+t("issue finale", () => { assert.equal(finalOutcome({ score: "2-1", result: "won" }), "1"); assert.equal(finalOutcome({ score: "2-2", result: "lost" }), "X"); assert.equal(finalOutcome({ score: "0-1", result: "pending" }), null); });
+console.log(`✔ ${n} tests modèle direct passés`);

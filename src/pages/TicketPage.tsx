@@ -13,6 +13,7 @@ import { Avatar, BookBadge, Icon, Loading, Segmented, Sheet, useToast } from "..
 import { type SwipeAction, SwipeRow } from "../components/SwipeRow";
 import { MatchPicker } from "../components/MatchPicker";
 import { MatchInfo } from "../components/MatchInfo";
+import { finalOutcome, forecast } from "../lib/liveModel";
 import { isLive, LiveBoard } from "../components/LiveBoard";
 import { Chat } from "../components/Chat";
 import { useGroup } from "./GroupLayout";
@@ -265,7 +266,7 @@ export default function TicketPage() {
       {tab === "picks" ? (
         <>
           <main className="scroll picks-scroll">
-            {locked && <LiveBoard picks={picks} book={book} onOpen={setInfo} />}
+            {locked && <LiveBoard picks={picks} book={book} briefs={briefs} onOpen={setInfo} />}
             {locked && shownPicks.length > 0 && liveCount > 0 && <h3 className="list-h">Les autres matchs</h3>}
             {picks.length === 0 ? (
               <div className="empty small">
@@ -337,6 +338,7 @@ export default function TicketPage() {
           match={{ event_id: info.event_id, home: info.home, away: info.away, league: info.league, country: info.country, kickoff: info.kickoff, status: info.status, score: info.score, minute: info.minute }}
           current={info.pick}
           locked={locked}
+          live={forecast(info, book)}
           onReplace={canEdit ? () => setPicker({ replace: info }) : undefined}
           onRemove={canEdit ? () => removePick(info) : undefined}
           onClose={() => setInfo(null)}
@@ -441,6 +443,7 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
   onVote: (v: 1 | -1) => void;
   onInfo: () => void;
 }) {
+  const fin = finalOutcome(p);
   const st = pickState(p);
   const begun = started(p.kickoff);
   const outlook = pickOutlook(p);
@@ -505,8 +508,8 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
           </span>
           {brief?.state === "loading" && <span className="brief-chip wait" aria-label="Analyse en cours"><Icon name="spark" size={12} /></span>}
           {brief?.state === "ok" && (
-            <button className={`brief-chip ${brief.brief.pick === p.pick ? "same" : "diff"}`} onClick={onInfo} aria-label={brief.brief.pick === p.pick ? "L'analyse Betsy est du même avis" : "L'analyse Betsy préfère un autre choix"}>
-              <Icon name="spark" size={12} /> {outcomeShort(brief.brief.pick)}
+            <button className={`brief-chip ${brief.brief.pick === p.pick ? "same" : "diff"} ${fin ? (fin === brief.brief.pick ? "right" : "wrong") : ""}`} onClick={onInfo} aria-label={brief.brief.pick === p.pick ? "L'analyse Betsy est du même avis" : "L'analyse Betsy préfère un autre choix"}>
+              <Icon name="spark" size={12} /> {outcomeShort(brief.brief.pick)}{fin ? (fin === brief.brief.pick ? " ✓" : " ✗") : ""}
             </button>
           )}
           <span className="votes">
