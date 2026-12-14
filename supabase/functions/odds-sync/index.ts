@@ -1,19 +1,20 @@
 // Lecture planifiée (toutes les minutes) des cotes 1N2 de tous les matchs de foot
 // chez Winamax, Betclic et Unibet. Chaque appel lit seulement quelques pages :
-//   - Winamax : une page contient tout le foot (relue toutes les 10 min) ;
+//   - Winamax : une page contient tout le foot, avec les scores en direct et finaux
+//     (relue toutes les 5 min : direct et règlement automatique des tickets) ;
 //   - Betclic et Unibet : une page par compétition (relue toutes les 30 min).
 // Les listes de compétitions sont relues toutes les 6 h.
 import { admin, errorMessage, json, preflight } from "../_shared/http.ts";
 import {
   betclicCompetitions, betclicListing, type Book, type Competition, extractBetclicState, extractUnibetState,
-  extractWinamaxState, type Listed, unibetCompetitions, unibetListing, winamaxListing,
+  extractWinamaxState, type Listed, unibetCompetitions, unibetListing, winamaxListing, winamaxStates,
 } from "../_shared/bookies.ts";
 import { type EventRow, mergeListed } from "../_shared/merge.ts";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 const PER_RUN = 5; // pages lues par appel
 const MIN = 60000;
-const EVERY: Record<string, number> = { all: 10 * MIN, index: 6 * 60 * MIN, list: 30 * MIN };
+const EVERY: Record<string, number> = { all: 5 * MIN, index: 6 * 60 * MIN, list: 30 * MIN };
 const HORIZON = 45 * 24 * 60 * MIN; // on ne garde que les matchs des 45 prochains jours
 
 type Source = {
@@ -108,7 +109,10 @@ async function readSource(s: Source): Promise<number> {
   if (s.kind === "all") {
     const state = extractWinamaxState(html);
     if (!state) throw new Error("page Winamax illisible");
-    return await save(winamaxListing(state));
+    const n = await save(winamaxListing(state));
+    const { error } = await admin.rpc("apply_match_states", { p_states: winamaxStates(state) });
+    if (error) throw new Error(error.message);
+    return n;
   }
   if (s.kind === "index") {
     if (s.book === "betclic_fr") {

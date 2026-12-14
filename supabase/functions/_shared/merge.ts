@@ -20,6 +20,10 @@ export type EventRow = {
   unibet_id: string | null;
   sr_id: string | null;
   search: string;
+  home_form?: string | null;
+  away_form?: string | null;
+  home_rank?: number | null;
+  away_rank?: number | null;
   updated_at?: string;
 };
 
@@ -116,6 +120,12 @@ export function mergeListed(rows: EventRow[], listed: Listed[], now = new Date()
       row.away_team = m.away;
       if (m.league) row.league = m.league;
       if (m.country) row.country = m.country;
+      if (m.homeForm !== undefined) {
+        row.home_form = m.homeForm ?? null;
+        row.away_form = m.awayForm ?? null;
+        row.home_rank = m.homeRank ?? null;
+        row.away_rank = m.awayRank ?? null;
+      }
     } else {
       row.league ||= m.league || null;
       row.country ||= m.country || null;

@@ -14,7 +14,7 @@ export type Profile = {
 
 export type Group = { id: string; name: string; invite_code: string; created_by: string; created_at: string };
 
-export type Member = Pick<Profile, "id" | "display_name" | "avatar_emoji"> & { role: string };
+export type Member = Pick<Profile, "id" | "display_name" | "avatar_emoji" | "bookmaker"> & { role: string };
 
 // Match du catalogue (tous les matchs de foot des trois bookmakers)
 export type MatchEvent = {
@@ -25,6 +25,26 @@ export type MatchEvent = {
   home_team: string;
   away_team: string;
   odds: OddsByBook;
+  home_form?: string | null;
+  away_form?: string | null;
+  home_rank?: number | null;
+  away_rank?: number | null;
+  status?: "prematch" | "live" | "ended";
+  score?: string | null;
+  minute?: number | null;
+};
+
+export type Vote = { pick_id: string; user_id: string; vote: 1 | -1 };
+
+export type Activity = {
+  id: number;
+  ticket_id: string;
+  pick_id: string | null;
+  actor: string | null;
+  kind: "add" | "change" | "replace" | "remove" | "result";
+  label: string;
+  detail: { pick?: Outcome; from_pick?: Outcome; from_label?: string; result?: string; score?: string | null };
+  created_at: string;
 };
 
 export type TicketPick = {
@@ -39,11 +59,15 @@ export type TicketPick = {
   pick: Outcome;
   odds: OddsByBook;
   result: "pending" | "won" | "lost" | "void";
+  status: "prematch" | "live" | "ended";
+  score: string | null;
+  minute: number | null;
   added_by: string | null;
   created_at: string;
+  shared_pick_votes?: Vote[];
 };
 
-export type Stake = { ticket_id: string; user_id: string; stake: number };
+export type Stake = { ticket_id: string; user_id: string; stake: number; played: boolean | null };
 export type Reaction = { ticket_id: string; user_id: string; emoji: string };
 
 export type SharedTicket = {

@@ -27,6 +27,14 @@ export function SwipeRow({ actions, children, open, onOpenChange }: {
     onOpenChange?.(to !== 0);
   };
 
+  if (actions.length === 0) {
+    return (
+      <div className="swipe">
+        <div className="swipe-content">{children}</div>
+      </div>
+    );
+  }
+
   return (
     <div className="swipe">
       <div className="swipe-actions" style={{ width, visibility: x === 0 && !dragging ? "hidden" : "visible" }} aria-hidden={x === 0}>

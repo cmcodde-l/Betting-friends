@@ -16,7 +16,16 @@ des réactions par ticket.
 - **Ma mise** par ticket (mise par défaut dans les réglages) et **gain potentiel** calculé ;
   les mises des potes sont visibles sur le ticket.
 - **Chat**, **réactions** (❤️ 🔥 😂 😬) et **notifications push** (nouveau ticket, messages).
-- Après le coup d'envoi, on marque chaque match **gagné** ou **perdu** (glisser vers la gauche).
+- **👍 / 👎 sur chaque match**, auteur et dernière modification affichés, **journal d'activité**
+  (« Paul a ajouté… », « Thom a changé… », « Thom a retiré… »).
+- **Verrouillage** automatique 5 min avant le premier coup d'envoi (vérifié aussi côté serveur).
+- **Qui a joué** : chacun indique s'il a joué le ticket ; gain de chacun avec la cote de son bookmaker.
+- **Fiche match** (touche un match) : chances selon les cotes, cotes des 3 bookmakers, forme
+  (5 derniers matchs), classement, prochains matchs des deux équipes et points à retenir.
+- **Direct et résultats automatiques** : score en direct et règlement à 90 minutes à partir de la page
+  foot de Winamax (relue toutes les 5 min) ; règlement manuel possible (glisser vers la gauche) pour
+  un match absent chez Winamax.
+- **Filtres** des tickets du groupe : ouverts, en cours, gagnés, perdus.
 
 ## Architecture
 
@@ -28,8 +37,9 @@ des réactions par ticket.
 | Lecture des cotes | `pg_cron` appelle `odds-sync` chaque minute | migration `…07_simple_collective.sql` |
 
 Tables principales : `shared_tickets`, `shared_picks` (match + choix + cotes des 3 bookmakers),
-`shared_stakes` (mise de chacun), `shared_reactions`, `messages` (chat), `odds_events` (catalogue
-des matchs), `odds_sources` (pages à lire chez les bookmakers).
+`shared_stakes` (mise de chacun et « joué »), `shared_pick_votes`, `shared_activity` (journal, écrit
+par un déclencheur), `shared_reactions`, `messages` (chat), `odds_events` (catalogue des matchs, forme,
+classement, scores), `odds_sources` (pages à lire chez les bookmakers).
 
 Fonctions serveur utilisées :
 

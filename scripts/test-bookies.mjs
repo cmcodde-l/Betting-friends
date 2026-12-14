@@ -27,7 +27,7 @@ eq(b.plain("  Séville  FC "), "seville fc", "texte sans accents");
 
 // Extraction des états
 const wHtml = `<script>var PRELOADED_STATE = ${JSON.stringify(fx("winamax-listing.json"))};\n   var BETTING_CONFIGURATION = {};</script>`;
-eq(Object.keys(b.extractWinamaxState(wHtml).matches).length, 4, "état Winamax extrait");
+eq(Object.keys(b.extractWinamaxState(wHtml).matches).length, 7, "état Winamax extrait");
 eq(b.extractWinamaxState("<html>rien</html>"), null, "page Winamax sans état");
 const bHtml = `<script id="ng-state" type="application/json">${JSON.stringify(fx("betclic-listing.json"))}</script>`;
 eq(Object.keys(b.extractBetclicState(bHtml)).length, 2, "état Betclic extrait");
@@ -41,6 +41,15 @@ const ly = wl.find((m) => m.home === "Lyon");
 eq(ly.h2h, { 1: 2.15, X: 3.45, 2: 3.05 }, "1N2 Winamax");
 eq([ly.league, ly.country, ly.sr], ["Ligue 1 McDonald's", "France", "72036356"], "championnat, pays et Sportradar Winamax");
 eq(ly.kickoff, new Date(1797191100 * 1000).toISOString(), "coup d'envoi Winamax");
+eq([ly.homeForm, ly.awayForm, ly.homeRank, ly.awayRank], ["WWDLW", "LWWWW", 6, 2], "forme et classement Winamax");
+
+// Winamax : matchs en direct et terminés
+const st = Object.fromEntries(b.winamaxStates(fx("winamax-listing.json")).map((x) => [x.wid, x]));
+eq(Object.keys(st).sort(), ["72036346", "72221482", "73409372", "80000001"], "matchs en direct ou terminés");
+eq(st["72221482"], { wid: "72221482", status: "ended", score: "2-1", minute: null, ft_home: 2, ft_away: 1 }, "score final à 90 minutes");
+eq([st["80000001"].score, st["80000001"].ft_home, st["80000001"].ft_away], ["3-2", 2, 2], "prolongation ignorée pour le 1N2");
+eq([st["73409372"].status, st["73409372"].score, st["73409372"].minute, st["73409372"].ft_home], ["live", "0-0", 18, null], "match en direct");
+eq([st["72036346"].status, st["72036346"].ft_home], ["ended", null], "match terminé sans score : non réglé");
 
 // Betclic : compétitions puis matchs
 const bc = b.betclicCompetitions(fx("betclic-index.json"));
@@ -75,6 +84,7 @@ const merged = b.mergeListed([all.find((r) => r.id === "sr:75807060")], [hull], 
 eq([merged.length, merged[0].id, merged[0].unibet_id], [1, "sr:75807060", "3404438"], "Unibet rattaché par équipes et horaire");
 eq(merged[0].odds.unibet_fr, { 1: 4.3, X: 3.7, 2: 1.8 }, "cote Unibet ajoutée");
 eq(merged[0].home_team, "Hull City", "les noms Winamax restent");
+eq([lyon.home_form, lyon.home_rank], ["WWDLW", 6], "forme et classement copiés dans le catalogue");
 const other = { ...hull, bookId: "1", home: "Leeds", away: "Everton" };
 eq(b.mergeListed([merged[0]], [other], now)[0].id, "ub:1", "match différent au même horaire : nouvelle ligne");
 const late = { ...hull, bookId: "2", kickoff: new Date(Date.parse(hull.kickoff) + 3 * 3600000).toISOString() };

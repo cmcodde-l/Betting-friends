@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { supabase } from "./supabase";
-import type { Book, MatchEvent, SharedTicket } from "./types";
+import type { Activity, Book, MatchEvent, SharedTicket } from "./types";
+import type { Fixture } from "./insights";
 import { plain } from "./format";
 
-const TICKET_SELECT = "*, shared_picks(*), shared_stakes(*), shared_reactions(*), messages(count)";
+const TICKET_SELECT = "*, shared_picks(*, shared_pick_votes(*)), shared_stakes(*), shared_reactions(*), messages(count)";
 const byKickoff = (t: SharedTicket) => {
   t.shared_picks?.sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.created_at.localeCompare(b.created_at));
   return t;
@@ -28,7 +29,8 @@ export async function loadTicket(id: string): Promise<SharedTicket | null> {
 
 // Matchs à venir proposés par le bookmaker choisi (un jour, ou une recherche sur 45 jours)
 export async function loadMatches(book: Book, opts: { day?: string; query?: string }): Promise<MatchEvent[]> {
-  const soon = new Date(Date.now() + 60000).toISOString();
+  // Pas de match qui commence dans moins de 5 min (il verrouillerait le ticket aussitôt)
+  const soon = new Date(Date.now() + 6 * 60000).toISOString();
   let q = supabase
     .from("odds_events")
     .select("id, league, country, commence_time, home_team, away_team, odds")
@@ -53,6 +55,38 @@ export async function loadMatches(book: Book, opts: { day?: string; query?: stri
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as MatchEvent[];
+}
+
+export async function loadActivity(ticketId: string): Promise<Activity[]> {
+  const { data, error } = await supabase
+    .from("shared_activity")
+    .select("*")
+    .eq("ticket_id", ticketId)
+    .order("created_at", { ascending: false })
+    .limit(60);
+  if (error) throw error;
+  return (data ?? []) as Activity[];
+}
+
+// Fiche d'un match du catalogue + calendrier des deux équipes autour de la date
+export async function loadMatchInfo(eventId: string): Promise<{ event: MatchEvent | null; fixtures: Fixture[] }> {
+  const { data: ev } = await supabase
+    .from("odds_events")
+    .select("id, league, country, commence_time, home_team, away_team, odds, home_form, away_form, home_rank, away_rank, status, score, minute")
+    .eq("id", eventId)
+    .maybeSingle();
+  if (!ev) return { event: null, fixtures: [] };
+  const t = Date.parse(ev.commence_time);
+  const teams = [ev.home_team, ev.away_team].map((n: string) => `"${n.replace(/"/g, "")}"`).join(",");
+  const { data: fx } = await supabase
+    .from("odds_events")
+    .select("id, commence_time, home_team, away_team, league")
+    .or(`home_team.in.(${teams}),away_team.in.(${teams})`)
+    .gte("commence_time", new Date(t - 5 * 86400000).toISOString())
+    .lte("commence_time", new Date(t + 10 * 86400000).toISOString())
+    .order("commence_time")
+    .limit(20);
+  return { event: ev as MatchEvent, fixtures: (fx ?? []) as Fixture[] };
 }
 
 // Abonnement temps réel : rappelle `onChange` (regroupé) quand une table bouge

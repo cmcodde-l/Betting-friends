@@ -19,6 +19,8 @@ const PATHS: Record<string, string> = {
   users: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 010 6M18 14c2 .5 3 2.5 3 5",
   pen: "M4 20h4L19 9l-4-4L4 16z",
   minus: "M5 12h14",
+  lock: "M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z",
+  info: "M12 8h.01M11 12h1v5h1M12 3a9 9 0 100 18 9 9 0 000-18z",
 };
 
 export function Icon({ name, size = 20 }: { name: keyof typeof PATHS | string; size?: number }) {

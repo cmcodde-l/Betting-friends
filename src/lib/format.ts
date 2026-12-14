@@ -64,8 +64,23 @@ export const outcomeShort = (o: Outcome) => (o === "X" ? "N" : o);
 export const oddOf = (odds: OddsByBook | null | undefined, book: Book, o: Outcome): number | null =>
   odds?.[book]?.[o] ?? null;
 
-// Résumé d'un ticket pour un bookmaker donné
-export function ticketSummary(picks: TicketPick[], book: Book) {
+export const LOCK_MINUTES = 5;
+
+// Le ticket se verrouille 5 min avant le premier coup d'envoi
+export function lockAt(picks: { kickoff: string }[]): number | null {
+  if (picks.length === 0) return null;
+  return Math.min(...picks.map((p) => Date.parse(p.kickoff))) - LOCK_MINUTES * 60000;
+}
+export const isLocked = (picks: { kickoff: string }[], now = Date.now()) => {
+  const at = lockAt(picks);
+  return at !== null && now >= at;
+};
+
+export type TicketStatus = "empty" | "open" | "locked" | "won" | "lost";
+export const STATUS_LABEL: Record<TicketStatus, string> = { empty: "Vide", open: "Ouvert", locked: "En cours", won: "Gagné", lost: "Perdu" };
+
+// Cote totale (pour un bookmaker) et état du ticket
+export function totalOdds(picks: TicketPick[], book: Book): { total: number | null; missing: number } {
   let total = 1;
   let missing = 0;
   for (const p of picks) {
@@ -74,11 +89,50 @@ export function ticketSummary(picks: TicketPick[], book: Book) {
     if (o) total *= o;
     else missing++;
   }
+  return { total: picks.length && !missing ? Math.round(total * 100) / 100 : null, missing };
+}
+
+export function ticketSummary(picks: TicketPick[], book: Book, now = Date.now()) {
+  const { total, missing } = totalOdds(picks, book);
   const lost = picks.some((p) => p.result === "lost");
   const decided = picks.length > 0 && picks.every((p) => p.result !== "pending");
-  const status: "empty" | "open" | "won" | "lost" =
-    picks.length === 0 ? "empty" : lost ? "lost" : decided && picks.some((p) => p.result === "won") ? "won" : "open";
-  return { total: picks.length && !missing ? Math.round(total * 100) / 100 : null, missing, status };
+  const status: TicketStatus =
+    picks.length === 0 ? "empty"
+    : lost ? "lost"
+    : decided && picks.some((p) => p.result === "won") ? "won"
+    : isLocked(picks, now) ? "locked"
+    : "open";
+  return { total, missing, status, lockAt: lockAt(picks) };
+}
+
+// Probabilités « sans marge » à partir des cotes (moyenne des bookmakers disponibles)
+export function probabilities(odds: OddsByBook | null | undefined): Record<Outcome, number> | null {
+  const books = Object.values(odds ?? {}).filter((h) => h && h["1"] && h.X && h["2"]);
+  if (!books.length) return null;
+  const avg = (o: Outcome) => books.reduce((s, h) => s + 1 / h![o], 0) / books.length;
+  const raw = { "1": avg("1"), X: avg("X"), "2": avg("2") };
+  const sum = raw["1"] + raw.X + raw["2"];
+  return { "1": raw["1"] / sum, X: raw.X / sum, "2": raw["2"] / sum };
+}
+
+export function bestOdds(odds: OddsByBook | null | undefined): Record<Outcome, { book: Book; odd: number } | null> {
+  const out: Record<Outcome, { book: Book; odd: number } | null> = { "1": null, X: null, "2": null };
+  for (const b of BOOKS) {
+    for (const o of OUTCOMES) {
+      const v = odds?.[b.key]?.[o];
+      if (v && (!out[o] || v > out[o]!.odd)) out[o] = { book: b.key, odd: v };
+    }
+  }
+  return out;
+}
+
+// Forme sur les derniers matchs (W/D/L de Winamax) → V/N/D
+export function formStats(form: string | null | undefined) {
+  const f = (form ?? "").toUpperCase();
+  const w = [...f].filter((c) => c === "W").length;
+  const d = [...f].filter((c) => c === "D").length;
+  const l = [...f].filter((c) => c === "L").length;
+  return { chips: [...f].map((c) => (c === "W" ? "V" : c === "D" ? "N" : "D")), w, d, l, n: f.length, points: w * 3 + d };
 }
 
 export const plain = (s: string) =>

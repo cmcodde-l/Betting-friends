@@ -21,6 +21,21 @@ export type Listed = {
   league: string;
   country: string;
   h2h: H2H;
+  // Winamax uniquement : 5 derniers matchs (W/D/L) et classement
+  homeForm?: string | null;
+  awayForm?: string | null;
+  homeRank?: number | null;
+  awayRank?: number | null;
+};
+
+// Match en cours ou terminé (Winamax) : sert au direct et au règlement des tickets
+export type MatchState = {
+  wid: string;
+  status: "live" | "ended";
+  score: string | null; // "2-1"
+  minute: number | null;
+  ft_home: number | null; // score à 90 minutes (fin du temps réglementaire)
+  ft_away: number | null;
 };
 
 export type Competition = { id: string; name: string; country: string; url: string };
@@ -79,6 +94,39 @@ export function winamaxListing(state: any): Listed[] {
       league: String(state?.tournaments?.[String(m.tournamentId)]?.tournamentName ?? "").replace(/®/g, "").trim(),
       country: String(state?.categories?.[String(m.categoryId)]?.categoryName ?? "").trim(),
       h2h: o,
+      homeForm: /^[WDL]{1,10}$/.test(m.competitor1LastMatches ?? "") ? m.competitor1LastMatches : null,
+      awayForm: /^[WDL]{1,10}$/.test(m.competitor2LastMatches ?? "") ? m.competitor2LastMatches : null,
+      homeRank: Number.isInteger(m.competitor1Ranking) ? m.competitor1Ranking : null,
+      awayRank: Number.isInteger(m.competitor2Ranking) ? m.competitor2Ranking : null,
+    });
+  }
+  return out;
+}
+
+const pair = (s: unknown): [number, number] | null => {
+  const m = /^\s*(\d+)\s*:\s*(\d+)\s*$/.exec(String(s ?? ""));
+  return m ? [Number(m[1]), Number(m[2])] : null;
+};
+
+// Matchs de foot en direct ou terminés. Le score à 90 minutes = somme des deux mi-temps
+// (setScores "1:0 - 1:1"), sans prolongation ni tirs au but.
+export function winamaxStates(state: any): MatchState[] {
+  const out: MatchState[] = [];
+  for (const m of Object.values<any>(state?.matches ?? {})) {
+    if (m.sportId !== 1 || (m.status !== "LIVE" && m.status !== "ENDED")) continue;
+    const score = pair(m.score);
+    const halves = String(m.setScores ?? "").split("-").map(pair);
+    const ended = m.status === "ENDED";
+    let ft: [number, number] | null = null;
+    if (ended && halves.length >= 2 && halves[0] && halves[1]) ft = [halves[0][0] + halves[1][0], halves[0][1] + halves[1][1]];
+    else if (ended && score && halves.length <= 1) ft = score;
+    out.push({
+      wid: String(m.matchId),
+      status: ended ? "ended" : "live",
+      score: score ? `${score[0]}-${score[1]}` : null,
+      minute: !ended && Number.isFinite(Number(m.matchtime)) ? Number(m.matchtime) : null,
+      ft_home: ft ? ft[0] : null,
+      ft_away: ft ? ft[1] : null,
     });
   }
   return out;

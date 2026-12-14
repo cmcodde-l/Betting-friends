@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { loadTickets, useRealtime } from "../lib/data";
-import { errorText, fmtEuros, fmtOdds, ticketSummary, timeAgo } from "../lib/format";
+import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, timeAgo, whenShort } from "../lib/format";
 import type { SharedTicket } from "../lib/types";
 import { Avatar, BookBadge, Icon, Loading, useToast } from "../components/ui";
 import { useGroup } from "./GroupLayout";
@@ -32,8 +32,20 @@ export default function GroupHome() {
   const toast = useToast();
   const [tickets, setTickets] = useState<SharedTicket[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState<"all" | TicketStatus>(() => (sessionStorage.getItem("app-pari:filter") as any) || "all");
   const me = session!.user.id;
   const book = profile?.bookmaker ?? "winamax_fr";
+  const withStatus = useMemo(() => (tickets ?? []).map((t) => ({ t, s: ticketSummary(t.shared_picks, book) })), [tickets, book]);
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: withStatus.length };
+    for (const x of withStatus) c[x.s.status] = (c[x.s.status] ?? 0) + 1;
+    return c;
+  }, [withStatus]);
+  const shown = withStatus.filter((x) => filter === "all" || x.s.status === filter || (filter === "open" && x.s.status === "empty"));
+  const pickFilter = (f: typeof filter) => {
+    setFilter(f);
+    sessionStorage.setItem("app-pari:filter", f);
+  };
 
   const load = useCallback(() => {
     loadTickets(group.id).then(setTickets).catch((e) => toast(errorText(e)));
@@ -67,6 +79,20 @@ export default function GroupHome() {
         <Link to="/reglages" className="icon-btn" aria-label="Réglages"><Avatar emoji={profile?.avatar_emoji} size={34} /></Link>
       </header>
 
+      {tickets && tickets.length > 0 && (
+        <div className="filters" role="tablist" aria-label="Filtrer les tickets">
+          {(["all", "open", "locked", "won", "lost"] as const).map((f) => {
+            const n = f === "open" ? (counts.open ?? 0) + (counts.empty ?? 0) : counts[f] ?? 0;
+            if (f !== "all" && n === 0 && filter !== f) return null;
+            return (
+              <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? "on" : ""} onClick={() => pickFilter(f)}>
+                {f === "all" ? "Tous" : f === "open" ? "Ouverts" : f === "locked" ? "En cours" : f === "won" ? "Gagnés" : "Perdus"} <span>{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <main className="scroll pad">
         {tickets === null ? (
           <Loading />
@@ -81,7 +107,8 @@ export default function GroupHome() {
           </div>
         ) : (
           <ul className="ticket-list">
-            {tickets.map((t) => <TicketCard key={t.id} t={t} me={me} book={book} who={who} />)}
+            {shown.map(({ t }) => <TicketCard key={t.id} t={t} me={me} book={book} who={who} />)}
+            {shown.length === 0 && <li className="muted center" style={{ padding: 24 }}>Aucun ticket dans cette catégorie.</li>}
           </ul>
         )}
       </main>
@@ -95,13 +122,13 @@ export default function GroupHome() {
   );
 }
 
-const STATUS = { empty: "Vide", open: "En cours", won: "Gagné", lost: "Perdu" };
-
 function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: any; who: (id: string) => { name: string; emoji: string } }) {
   const { profile } = useAuth();
   const s = ticketSummary(t.shared_picks, book);
   const mine = t.shared_stakes.find((x) => x.user_id === me);
   const stake = mine ? Number(mine.stake) : Number(profile?.default_stake ?? 10);
+  const players = t.shared_stakes.filter((x) => x.played);
+  const done = t.shared_picks.filter((p) => p.result !== "pending").length;
   const hearts = t.shared_reactions.length;
   const msgs = t.messages?.[0]?.count ?? 0;
   const preview = t.shared_picks.map((p) => `${p.home} – ${p.away}`).join(", ");
@@ -110,9 +137,11 @@ function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: a
       <Link to={`/g/${t.group_id}/t/${t.id}`} className={`ticket-card st-${s.status}`}>
         <div className="tc-top">
           <b className="tc-title">{t.title}</b>
-          <span className={`pill s-${s.status}`}>{STATUS[s.status]}</span>
+          <span className={`pill s-${s.status}`}>{STATUS_LABEL[s.status]}</span>
         </div>
         <p className="tc-matches">{preview || "Ajoute le premier match"}</p>
+        {s.status === "open" && s.lockAt && <p className="tc-lock">Se verrouille {whenShort(new Date(s.lockAt).toISOString()).toLowerCase()}</p>}
+        {s.status === "locked" && <p className="tc-lock">{done}/{t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""} terminé{done > 1 ? "s" : ""}</p>}
         <div className="tc-figures">
           <span className="fig">
             <BookBadge book={book} size={18} />
@@ -124,14 +153,14 @@ function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: a
             <b>{fmtEuros(stake)}</b>
           </span>
           <span className="fig gain">
-            <small>Gain</small>
+            <small>{s.status === "won" ? (mine?.played ? "J'ai gagné" : "Gagné") : s.status === "lost" ? "Perdu" : "Gain"}</small>
             <b>{s.total ? fmtEuros(stake * s.total, 2) : "–"}</b>
           </span>
         </div>
         <div className="tc-foot">
           <span className="stackers">
-            {t.shared_stakes.slice(0, 5).map((x) => <Avatar key={x.user_id} emoji={who(x.user_id).emoji} size={22} title={who(x.user_id).name} />)}
-            <span className="muted">{t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""}</span>
+            {players.slice(0, 5).map((x) => <Avatar key={x.user_id} emoji={who(x.user_id).emoji} size={22} title={who(x.user_id).name} />)}
+            <span className="muted">{players.length ? `joué par ${players.length}` : `${t.shared_picks.length} match${t.shared_picks.length > 1 ? "s" : ""}`}</span>
           </span>
           <span className="counts">
             {hearts > 0 && <span>❤️ {hearts}</span>}

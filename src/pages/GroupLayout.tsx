@@ -2,14 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { Outlet, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { rememberGroup } from "../lib/data";
-import type { Group, Member } from "../lib/types";
+import type { Book, Group, Member } from "../lib/types";
 import { Loading } from "../components/ui";
 import { useAuth } from "../lib/auth";
 
 type GroupCtx = {
   group: Group;
   members: Member[];
-  who: (id: string | null | undefined) => { name: string; emoji: string };
+  who: (id: string | null | undefined) => { name: string; emoji: string; book: Book };
 };
 
 const Ctx = createContext<GroupCtx | null>(null);
@@ -30,7 +30,7 @@ export default function GroupLayout() {
     }
     setGroup(g as Group);
     rememberGroup(g.id);
-    const { data: m } = await supabase.from("group_members").select("role, profiles(id, display_name, avatar_emoji)").eq("group_id", gid!);
+    const { data: m } = await supabase.from("group_members").select("role, profiles(id, display_name, avatar_emoji, bookmaker)").eq("group_id", gid!);
     setMembers(((m ?? []) as any[]).filter((r) => r.profiles).map((r) => ({ ...r.profiles, role: r.role })));
   }, [gid, nav]);
 
@@ -40,10 +40,10 @@ export default function GroupLayout() {
   }, [load]);
 
   const who = useMemo(() => {
-    const map = new Map<string, { name: string; emoji: string }>();
-    for (const p of members) map.set(p.id, { name: p.display_name, emoji: p.avatar_emoji });
-    if (profile) map.set(profile.id, { name: profile.display_name, emoji: profile.avatar_emoji });
-    return (id: string | null | undefined) => (id && map.get(id)) || { name: "Un ancien membre", emoji: "👻" };
+    const map = new Map<string, { name: string; emoji: string; book: Book }>();
+    for (const p of members) map.set(p.id, { name: p.display_name, emoji: p.avatar_emoji, book: p.bookmaker ?? "winamax_fr" });
+    if (profile) map.set(profile.id, { name: profile.display_name, emoji: profile.avatar_emoji, book: profile.bookmaker });
+    return (id: string | null | undefined) => (id && map.get(id)) || { name: "Un ancien membre", emoji: "👻", book: "winamax_fr" as Book };
   }, [members, profile]);
 
   if (!group) return <Loading />;
