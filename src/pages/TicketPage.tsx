@@ -475,11 +475,12 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
     : null;
 
   const canRemove = !locked && canEdit;
+  const [confirmRm, setConfirmRm] = useState(false);
   return (
     <>
     <SwipeRow actions={[]} open={open} onOpenChange={onOpenChange}>
       <div className={`pick-row ${canRemove ? "has-rm" : ""} res-${p.result} ${st.cls === "live" ? "live" : ""} ${outlook ? `out-${outlook}` : ""}`}>
-        {canRemove && <button className="pr-rm" onClick={onRemove} aria-label={`Retirer ${p.home} – ${p.away}`}><Icon name="x" size={14} /></button>}
+        {canRemove && <button className="pr-rm" onClick={() => setConfirmRm(true)} aria-label={`Retirer ${p.home} – ${p.away}`}><Icon name="x" size={14} /></button>}
         <button className="pr-info" onClick={onInfo} aria-label={`Infos sur ${p.home} – ${p.away}`}>
           <span className="pr-meta">
             <span className={`pr-when ${st.cls}`}>{st.text}</span>
@@ -522,6 +523,15 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
         </div>
       </div>
     </SwipeRow>
+    {confirmRm && (
+      <Sheet title="Retirer ce match ?" onClose={() => setConfirmRm(false)}>
+        <p className="muted" style={{ marginBottom: 14 }}>« {p.home} – {p.away} » sera retiré du ticket pour tout le groupe.</p>
+        <div className="row-btns">
+          <button className="btn" onClick={() => setConfirmRm(false)}>Annuler</button>
+          <button className="btn danger" onClick={() => { setConfirmRm(false); onRemove(); }}><Icon name="trash" size={18} /> Retirer</button>
+        </div>
+      </Sheet>
+    )}
     </>
   );
 }
