@@ -6,7 +6,8 @@ import type { Message } from "../lib/types";
 import { Avatar, Icon, Loading, useToast } from "./ui";
 
 // Chat d'un ticket : la liste défile seule, la zone de saisie reste en bas de l'écran
-export function Chat({ ticketId, me, who, onCount }: {
+export function Chat({ ticketId, me, who, onCount, onTyping }: {
+  onTyping?: (typing: boolean) => void;
   ticketId: string;
   me: string;
   who: (id: string | null | undefined) => { name: string; emoji: string; color?: string | null };
@@ -120,6 +121,8 @@ export function Chat({ ticketId, me, who, onCount }: {
           maxLength={1000}
           placeholder="Écris un message…"
           aria-label="Message"
+          onFocus={() => onTyping?.(true)}
+          onBlur={() => onTyping?.(false)}
           onChange={(e) => {
             setText(e.target.value);
             e.target.style.height = "auto";

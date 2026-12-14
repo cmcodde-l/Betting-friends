@@ -832,3 +832,7 @@ html:has(.screen.auth) #root { height: auto; }
 .pick-row.has-rm > .pr-info { padding-right: 4px; }
 .pr-rm { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 14px; background: var(--paper-2); color: var(--ink-2); }
 .pr-rm:active { background: var(--loss); color: #fff; }
+
+/* Chat : quand on écrit (clavier ouvert), le résumé du ticket s'efface pour laisser les messages */
+.ticket-screen.typing .slip { display: none; }
+.ticket-screen.typing .tabs-wrap { padding-top: 2px; padding-bottom: 6px; }

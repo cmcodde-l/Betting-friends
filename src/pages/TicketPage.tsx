@@ -35,6 +35,7 @@ export default function TicketPage() {
   const [tab, setTab] = useState<"picks" | "chat">("picks");
   const [picker, setPicker] = useState<{ replace?: TicketPick } | null>(params.get("ajouter") ? {} : null);
   const [info, setInfo] = useState<TicketPick | null>(null);
+  const [typing, setTyping] = useState(false);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"menu" | "rename" | "delete" | "book" | "players" | null>(null);
   const [chatCount, setChatCount] = useState<number | null>(null);
@@ -201,7 +202,7 @@ export default function TicketPage() {
   const lastEdit = (p: TicketPick) => activity.find((a) => a.pick_id === p.id && (a.kind === "change" || a.kind === "replace"));
 
   return (
-    <div className="screen ticket-screen">
+    <div className={`screen ticket-screen ${typing && tab === "chat" ? "typing" : ""}`}>
       <header className="bar">
         <Link to={`/g/${group.id}`} className="icon-btn" aria-label="Retour aux tickets"><Icon name="back" /></Link>
         <button className="bar-h1 as-btn" onClick={() => canEdit && setSheet("rename")} aria-label={canEdit ? "Renommer le ticket" : t.title}>
@@ -321,7 +322,7 @@ export default function TicketPage() {
           </footer>
         </>
       ) : (
-        <Chat ticketId={t.id} me={me} who={who} onCount={setChatCount} />
+        <Chat ticketId={t.id} me={me} who={who} onCount={setChatCount} onTyping={setTyping} />
       )}
 
       {picker && !locked && canEdit && (
