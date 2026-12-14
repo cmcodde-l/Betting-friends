@@ -32,11 +32,13 @@ eq(b.parseBrief("{ cassé"), null, "JSON cassé");
 eq(b.parseBrief(JSON.stringify({ ...good, match: "x".repeat(5000) })).match.length, 800, "texte coupé");
 
 const bodies = b.geminiBodies({ system: "S", user: "U", schema: b.BRIEF_SCHEMA, maxTokens: 100 });
-eq(bodies.length, 3, "trois écritures de la requête");
+eq(bodies.length, 4, "quatre écritures de la requête");
+eq(bodies[0].generationConfig.thinkingConfig.thinkingLevel, "low", "réflexion réduite (1re écriture)");
+eq(bodies[1].generationConfig.thinkingConfig, undefined, "2e écriture sans réglage de réflexion");
 eq(bodies[0].generationConfig.responseJsonSchema.required.includes("pick"), true, "schéma dans la 1re écriture");
-eq(bodies[1].generationConfig.responseFormat.text.mimeType, "application/json", "schéma dans la 2e écriture");
-eq(bodies[2].generationConfig.responseJsonSchema, undefined, "3e écriture sans schéma");
-eq(bodies[2].contents[0].parts[0].text.includes("JSON"), true, "3e écriture : JSON demandé dans le prompt");
+eq(bodies[2].generationConfig.responseFormat.text.mimeType, "application/json", "schéma dans la 3e écriture");
+eq(bodies[3].generationConfig.responseJsonSchema, undefined, "4e écriture sans schéma");
+eq(bodies[3].contents[0].parts[0].text.includes("JSON"), true, "4e écriture : JSON demandé dans le prompt");
 eq(bodies[0].systemInstruction.parts[0].text, "S", "consigne système");
 eq(b.geminiText({ candidates: [{ content: { parts: [{ text: "pensée", thought: true }, { text: "{\"a\":1}" }] } }] }), "{\"a\":1}", "les pensées sont ignorées");
 eq(b.geminiText({}), "", "réponse vide");

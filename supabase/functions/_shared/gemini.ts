@@ -4,19 +4,24 @@ export function hasGeminiKey(): boolean {
 }
 
 export function geminiModel(): string {
-  return Deno.env.get("GEMINI_BRIEF_MODEL") ?? "gemini-3.1-flash-lite";
+  return Deno.env.get("GEMINI_BRIEF_MODEL") ?? "gemini-4-hydrogen";
 }
 
 type Json = Record<string, unknown>;
 
 // Le champ qui porte le schéma a changé d'une version de l'API à l'autre : on essaie les deux
 // écritures, puis un simple « réponds en JSON » dans le prompt si le schéma est refusé.
+// Gemini 4 Hydrogen réfléchit à fond par défaut (niveau « high ») : pour une fiche de match on le met sur « low »,
+// ce qui garde la qualité et coûte beaucoup moins. Les jetons de réflexion comptent dans maxOutputTokens.
+const THINK = { thinkingConfig: { thinkingLevel: "low" } };
+
 export function geminiBodies(opts: { system: string; user: string; schema: Json; maxTokens: number }): Json[] {
   const base = {
     systemInstruction: { parts: [{ text: opts.system }] },
     contents: [{ role: "user", parts: [{ text: opts.user }] }],
   };
   return [
+    { ...base, generationConfig: { maxOutputTokens: opts.maxTokens, temperature: 0.4, ...THINK, responseMimeType: "application/json", responseJsonSchema: opts.schema } },
     { ...base, generationConfig: { maxOutputTokens: opts.maxTokens, temperature: 0.4, responseMimeType: "application/json", responseJsonSchema: opts.schema } },
     { ...base, generationConfig: { maxOutputTokens: opts.maxTokens, temperature: 0.4, responseFormat: { text: { mimeType: "application/json", schema: opts.schema } } } },
     {
@@ -35,7 +40,7 @@ export async function callGeminiJson(opts: { system: string; user: string; schem
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new Error("Clé Gemini absente (secret GEMINI_API_KEY)");
   const model = opts.model ?? geminiModel();
-  const bodies = geminiBodies({ system: opts.system, user: opts.user, schema: opts.schema, maxTokens: opts.maxTokens ?? 1500 });
+  const bodies = geminiBodies({ system: opts.system, user: opts.user, schema: opts.schema, maxTokens: opts.maxTokens ?? 3000 });
   let last = "";
   for (const body of bodies) {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
