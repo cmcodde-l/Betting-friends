@@ -256,7 +256,7 @@ export default function Home() {
         </Sheet>
       )}
       {leaving && (
-        <Sheet title={`Quitter « ${leaving.name} » ?`} onClose={() => setLeaving(null)}>
+        <Sheet title={`Quitter « ${leaving.name} » ?`} onClose={() => setLeaving(null)} top>
           <p className="muted">
             Tu ne verras plus ses tickets ni son chat, et tes mises dans ce groupe sont retirées. Les tickets que tu as créés restent pour les autres.
             {leaving.n <= 1 ? " Tu es le dernier membre : le groupe sera supprimé." : " Tu pourras revenir avec le code d'invitation."}

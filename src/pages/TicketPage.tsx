@@ -378,7 +378,7 @@ export default function TicketPage() {
         load();
       }} />}
       {sheet === "delete" && (
-        <Sheet title="Supprimer ce ticket ?" onClose={() => setSheet(null)}>
+        <Sheet title="Supprimer ce ticket ?" onClose={() => setSheet(null)} top>
           <p className="muted">Les matchs, les mises et le chat de « {t.title} » seront effacés pour tout le groupe.</p>
           <div className="row-btns">
             <button className="btn ghost" onClick={() => setSheet(null)}>Annuler</button>
@@ -524,7 +524,7 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
       </div>
     </SwipeRow>
     {confirmRm && (
-      <Sheet title="Retirer ce match ?" onClose={() => setConfirmRm(false)}>
+      <Sheet title="Retirer ce match ?" onClose={() => setConfirmRm(false)} top>
         <p className="muted" style={{ marginBottom: 14 }}>« {p.home} – {p.away} » sera retiré du ticket pour tout le groupe.</p>
         <div className="row-btns">
           <button className="btn" onClick={() => setConfirmRm(false)}>Annuler</button>

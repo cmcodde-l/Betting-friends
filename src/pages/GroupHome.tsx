@@ -149,7 +149,7 @@ export default function GroupHome() {
         </Sheet>
       )}
       {sheet === "leave" && (
-        <Sheet title={`Quitter « ${group.name} » ?`} onClose={() => setSheet(null)}>
+        <Sheet title={`Quitter « ${group.name} » ?`} onClose={() => setSheet(null)} top>
           <p className="muted">
             Tu ne verras plus ses tickets ni son chat, et tes mises dans ce groupe sont retirées. Les tickets que tu as créés restent pour les autres.
             {members.length <= 1 ? " Tu es le dernier membre : le groupe sera supprimé." : " Tu pourras revenir avec le code d'invitation."}
