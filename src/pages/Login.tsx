@@ -4,6 +4,7 @@ import { callFn, supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { pendingInvite } from "../lib/data";
 import { errorText } from "../lib/format";
+import { Segmented } from "../components/ui";
 
 export default function Login() {
   const { session } = useAuth();
@@ -54,78 +55,77 @@ export default function Login() {
   }
 
   return (
-    <div className="app">
-      <div className="hero-login">
-        <div className="logo">
-          App<em>-</em>pari
+    <div className="screen auth">
+      <main className="scroll auth-main">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">1N2</span>
+          <h1>App-pari</h1>
+          <p>Vos tickets de foot, à plusieurs. Chacun ajoute ses matchs, choisit sa mise et voit son gain.</p>
         </div>
-        <p>Tes paris, tes potes, en direct. Poste ton ticket, suis le match ensemble et vois qui a le meilleur flair.</p>
-        {invite && <div className="note" style={{ marginBottom: 16 }}>🎟️ Tu as été invité dans un groupe : crée ton compte pour le rejoindre.</div>}
+        {invite && <p className="note">Tu as été invité dans un groupe : crée ton compte pour le rejoindre.</p>}
         {mode === "forgot" ? (
           sent ? (
-            <div className="stack">
-              <div className="note">📬 Si un compte existe pour <b>{email}</b>, un e-mail vient de partir. Ouvre le lien qu'il contient pour choisir un nouveau mot de passe (pense aux spams).</div>
+            <div className="auth-card">
+              <p>Si un compte existe pour <b>{email}</b>, un e-mail vient de partir. Ouvre le lien qu'il contient une seule fois, dans l'heure (pense aux spams).</p>
               <button className="btn ghost block" onClick={() => { setMode("login"); setSent(false); }}>Retour à la connexion</button>
             </div>
           ) : (
-            <form onSubmit={sendReset}>
-              <p>Entre ton e-mail : tu vas recevoir un lien pour choisir un nouveau mot de passe.</p>
+            <form onSubmit={sendReset} className="auth-card">
+              <h2>Mot de passe oublié</h2>
+              <p className="muted">Tu vas recevoir un lien pour en choisir un nouveau.</p>
               <label className="field">
                 <span>E-mail</span>
                 <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
               </label>
-              {error && <div className="error">{error}</div>}
-              <button className="btn primary block" disabled={busy}>{busy ? "…" : "Recevoir le lien"}</button>
-              <button type="button" className="btn ghost block" style={{ marginTop: 10 }} onClick={() => { setMode("login"); setError(null); }}>Retour</button>
+              {error && <p className="error">{error}</p>}
+              <button className="btn primary block" disabled={busy}>{busy ? "Envoi…" : "Recevoir le lien"}</button>
+              <button type="button" className="btn ghost block" onClick={() => { setMode("login"); setError(null); }}>Retour</button>
             </form>
           )
         ) : (
-        <>
-        <div className="tabs">
-          <button className={mode === "login" ? "on" : ""} onClick={() => setMode("login")}>Connexion</button>
-          <button className={mode === "signup" ? "on" : ""} onClick={() => setMode("signup")}>Créer un compte</button>
-        </div>
-        <form onSubmit={submit}>
-          {mode === "signup" && (
-            <label className="field">
-              <span>Pseudo (vu par tes potes)</span>
-              <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} required autoComplete="nickname" />
-            </label>
-          )}
-          <label className="field">
-            <span>E-mail</span>
-            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-          </label>
-          <label className="field">
-            <span>Mot de passe {mode === "signup" && "(8 caractères minimum)"}</span>
-            <input
-              className="input"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={mode === "signup" ? 8 : undefined}
-              required
-              autoComplete={mode === "signup" ? "new-password" : "current-password"}
+          <form onSubmit={submit} className="auth-card">
+            <Segmented
+              value={mode}
+              onChange={(m) => { setMode(m); setError(null); }}
+              options={[{ value: "login", label: "Connexion" }, { value: "signup", label: "Créer un compte" }]}
             />
-          </label>
-          {error && <div className="error">{error}</div>}
-          <button className="btn primary block" disabled={busy} style={{ marginTop: 8 }}>
-            {busy ? "…" : mode === "signup" ? "Créer mon compte" : "Me connecter"}
-          </button>
-          {mode === "login" && (
-            <button type="button" className="btn ghost block" style={{ marginTop: 10 }} onClick={() => { setMode("forgot"); setError(null); }}>
-              Mot de passe oublié ?
+            {mode === "signup" && (
+              <label className="field">
+                <span>Pseudo (vu par tes potes)</span>
+                <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={30} required autoComplete="nickname" />
+              </label>
+            )}
+            <label className="field">
+              <span>E-mail</span>
+              <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
+            </label>
+            <label className="field">
+              <span>Mot de passe {mode === "signup" && "(8 caractères minimum)"}</span>
+              <input
+                className="input"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                minLength={mode === "signup" ? 8 : undefined}
+                required
+                autoComplete={mode === "signup" ? "new-password" : "current-password"}
+              />
+            </label>
+            {error && <p className="error">{error}</p>}
+            <button className="btn primary block big" disabled={busy}>
+              {busy ? "Un instant…" : mode === "signup" ? "Créer mon compte" : "Me connecter"}
             </button>
-          )}
-        </form>
-        </>
+            {mode === "login" && (
+              <button type="button" className="btn link" onClick={() => { setMode("forgot"); setError(null); }}>
+                Mot de passe oublié ?
+              </button>
+            )}
+          </form>
         )}
-        <p className="footer-note">
-          Réservé aux majeurs. Jouer comporte des risques : endettement, isolement, dépendance.
-          <br />
-          Pour être aidé : 09 74 75 13 13 (Joueurs Info Service, appel non surtaxé).
+        <p className="care">
+          Réservé aux majeurs. Jouer comporte des risques : endettement, isolement, dépendance. Pour être aidé : 09 74 75 13 13 (Joueurs Info Service, appel non surtaxé).
         </p>
-      </div>
+      </main>
     </div>
   );
 }

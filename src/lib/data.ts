@@ -1,62 +1,65 @@
 import { useEffect, useRef } from "react";
 import { supabase } from "./supabase";
-import type { Ticket } from "./types";
+import type { Book, MatchEvent, SharedTicket } from "./types";
+import { plain } from "./format";
 
-export const TICKET_SELECT =
-  "*, author:profiles!tickets_user_id_fkey(id, display_name, avatar_emoji), " +
-  "selections(*, fixture:fixtures(id, kickoff, status, elapsed, league_id, league_name, home_id, home_name, home_logo, away_id, away_name, away_logo, home_goals, away_goals, ft_home, ft_away)), " +
-  "ticket_money(stake, payout, cashout_amount), ticket_reactions(user_id, emoji), ticket_follows(user_id, kind), messages(count)";
-
-function sortSelections(t: Ticket): Ticket {
-  t.selections?.sort((a, b) => a.position - b.position);
+const TICKET_SELECT = "*, shared_picks(*), shared_stakes(*), shared_reactions(*), messages(count)";
+const byKickoff = (t: SharedTicket) => {
+  t.shared_picks?.sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.created_at.localeCompare(b.created_at));
   return t;
-}
+};
 
-// Ajoute à chaque ticket la liste des potes qui l'ont joué aussi
-async function attachCopies(list: Ticket[]): Promise<Ticket[]> {
-  const ids = list.map((t) => t.id);
-  if (ids.length === 0) return list;
-  const { data } = await supabase.from("tickets").select("id, user_id, status, copied_from").in("copied_from", ids);
-  for (const t of list) t.copies = (data ?? []).filter((c: any) => c.copied_from === t.id);
-  return list;
-}
-
-export async function loadFeed(groupId: string, limit = 40): Promise<Ticket[]> {
+export async function loadTickets(groupId: string): Promise<SharedTicket[]> {
   const { data, error } = await supabase
-    .from("tickets")
+    .from("shared_tickets")
     .select(TICKET_SELECT)
     .eq("group_id", groupId)
-    .is("copied_from", null)
-    .order("created_at", { ascending: false })
-    .limit(limit);
+    .order("updated_at", { ascending: false })
+    .limit(60);
   if (error) throw error;
-  return attachCopies(((data ?? []) as unknown as Ticket[]).map(sortSelections));
+  return ((data ?? []) as SharedTicket[]).map(byKickoff);
 }
 
-export async function loadTicket(id: string): Promise<Ticket | null> {
-  const { data, error } = await supabase.from("tickets").select(TICKET_SELECT).eq("id", id).maybeSingle();
+export async function loadTicket(id: string): Promise<SharedTicket | null> {
+  const { data, error } = await supabase.from("shared_tickets").select(TICKET_SELECT).eq("id", id).maybeSingle();
   if (error) throw error;
-  if (!data) return null;
-  const [t] = await attachCopies([sortSelections(data as unknown as Ticket)]);
-  return t;
+  return data ? byKickoff(data as SharedTicket) : null;
 }
 
-export async function loadGroupTickets(groupId: string): Promise<Ticket[]> {
-  const { data, error } = await supabase
-    .from("tickets")
-    .select("id, user_id, group_id, kind, total_odds, status, copied_from, collective_id, is_collective, created_at, settled_at, bookmaker, comment, stake_visible, selections(id, status, market, label, event_label, odds, sport, proposed_by), ticket_follows(user_id, kind), ticket_money(stake, payout, cashout_amount)")
-    .eq("group_id", groupId)
-    .order("created_at", { ascending: false })
-    .limit(1000);
+// Matchs à venir proposés par le bookmaker choisi (un jour, ou une recherche sur 45 jours)
+export async function loadMatches(book: Book, opts: { day?: string; query?: string }): Promise<MatchEvent[]> {
+  const soon = new Date(Date.now() + 60000).toISOString();
+  let q = supabase
+    .from("odds_events")
+    .select("id, league, country, commence_time, home_team, away_team, odds")
+    .not(`odds->${book}->X`, "is", null)
+    .gt("commence_time", soon)
+    .order("commence_time")
+    .order("id");
+  const text = plain(opts.query ?? "").replace(/[%_,()]/g, " ").trim();
+  if (text) {
+    for (const word of text.split(" ").slice(0, 4)) q = q.ilike("search", `%${word}%`);
+    q = q.limit(150);
+  } else if (opts.day) {
+    // Journée à Paris : de minuit à minuit (heure locale)
+    const noon = new Date(`${opts.day}T12:00:00Z`);
+    const paris = noon.toLocaleString("sv-SE", { timeZone: "Europe/Paris" }).replace(" ", "T");
+    const offset = new Date(paris + "Z").getTime() - noon.getTime();
+    const from = new Date(Date.parse(`${opts.day}T00:00:00Z`) - offset);
+    q = q.gte("commence_time", from.toISOString()).lt("commence_time", new Date(from.getTime() + 86400000).toISOString()).limit(1000);
+  } else {
+    q = q.limit(300);
+  }
+  const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []) as unknown as Ticket[];
+  return (data ?? []) as MatchEvent[];
 }
 
 // Abonnement temps réel : rappelle `onChange` (regroupé) quand une table bouge
 export function useRealtime(
   key: string,
   subs: { table: string; filter?: string; event?: "*" | "INSERT" | "UPDATE" | "DELETE" }[],
-  onChange: () => void,
+  onChange: (payload: any) => void,
   enabled = true,
 ) {
   const cb = useRef(onChange);
@@ -64,9 +67,11 @@ export function useRealtime(
   useEffect(() => {
     if (!enabled) return;
     let timer: number | undefined;
-    const fire = () => {
+    let last: any;
+    const fire = (payload: any) => {
+      last = payload;
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => cb.current(), 350);
+      timer = window.setTimeout(() => cb.current(last), 250);
     };
     let ch = supabase.channel(`rt-${key}-${Math.random().toString(36).slice(2)}`);
     for (const s of subs) {
@@ -81,31 +86,20 @@ export function useRealtime(
   }, [key, enabled]);
 }
 
-export function lastGroup(): string | null {
+function store(key: string, value?: string | null): string | null {
   try {
-    return localStorage.getItem("app-pari:last-group");
+    if (value === undefined) return localStorage.getItem(key);
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+    return value;
   } catch {
-    return null;
+    return value ?? null;
   }
 }
 
-export function rememberGroup(id: string) {
-  try {
-    localStorage.setItem("app-pari:last-group", id);
-  } catch {
-    /* stockage indisponible : sans importance */
-  }
-}
-
+export const lastGroup = () => store("app-pari:last-group");
+export const rememberGroup = (id: string) => store("app-pari:last-group", id);
 export function pendingInvite(code?: string | null): string | null {
-  try {
-    if (code !== undefined) {
-      if (code) localStorage.setItem("app-pari:invite", code);
-      else localStorage.removeItem("app-pari:invite");
-      return code ?? null;
-    }
-    return localStorage.getItem("app-pari:invite");
-  } catch {
-    return code ?? null;
-  }
+  return code === undefined ? store("app-pari:invite") : store("app-pari:invite", code || null);
 }
+export const seenSwipeHint = (set?: boolean) => (set ? store("app-pari:swipe-hint", "1") : store("app-pari:swipe-hint")) === "1";

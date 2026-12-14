@@ -1,48 +1,52 @@
-// Lecture des cotes publiques de Winamax et Betclic (foot uniquement).
-// Les deux sites embarquent l'état de leurs pages en JSON :
-//   - Winamax : `var PRELOADED_STATE = {...}` (matchs, paris, issues, cotes) ;
-//   - Betclic : `<script id="ng-state">` (réponses gRPC du rendu serveur).
-// Les deux utilisent l'identifiant Sportradar des matchs, ce qui permet de les rapprocher.
-// Fonctions pures (sans réseau) pour pouvoir les tester.
+// Lecture des cotes 1N2 publiques de Winamax, Betclic et Unibet (football uniquement).
+// Chaque site embarque ses données dans ses pages :
+//   - Winamax : `var PRELOADED_STATE = {...}` (tous les matchs de foot sur une seule page) ;
+//   - Betclic : `<script id="ng-state">` (une page par compétition) ;
+//   - Unibet  : JSON-LD des matchs + cotes affichées dans le HTML (une page par compétition).
+// Fonctions pures (sans réseau) pour pouvoir les tester sur des extraits réels.
 
-export type BookKey = "winamax_fr" | "betclic_fr";
+export type Book = "winamax_fr" | "betclic_fr" | "unibet_fr";
+export const BOOKS: Book[] = ["winamax_fr", "betclic_fr", "unibet_fr"];
 
-export type BookOdds = {
-  h2h?: { home?: number; draw?: number; away?: number };
-  totals?: { point: number; over?: number; under?: number }[];
-  btts?: { yes?: number; no?: number };
-  double_chance?: Record<string, number>;
-};
+// Cotes 1N2 : "1" = victoire de l'équipe à domicile, "X" = nul, "2" = victoire de l'équipe à l'extérieur
+export type H2H = { "1": number; X: number; "2": number };
 
-export type ScrapedMatch = {
-  book: BookKey;
+export type Listed = {
+  book: Book;
   bookId: string;
-  sr: string | null; // identifiant Sportradar
+  sr: string | null; // identifiant Sportradar (Winamax, Betclic)
   home: string;
   away: string;
-  kickoff: string;
-  odds: BookOdds;
-  tournamentId?: number;
+  kickoff: string; // ISO UTC
+  league: string;
+  country: string;
+  h2h: H2H;
 };
 
-export const LEAGUES = [
-  { key: "fr_ligue1", label: "Ligue 1", winamax: 4, betclic: 4 },
-  { key: "en_premier", label: "Premier League", winamax: 1, betclic: 3 },
-  { key: "es_liga", label: "Liga", winamax: 36, betclic: 7 },
-  { key: "it_seriea", label: "Serie A", winamax: 33, betclic: 6 },
-  { key: "de_bundesliga", label: "Bundesliga", winamax: 42, betclic: 5 },
-  { key: "eu_ldc", label: "Ligue des champions", winamax: 151665, betclic: 8 },
-  { key: "eu_europa", label: "Ligue Europa", winamax: 10909, betclic: 3453 },
-  { key: "eu_conference", label: "Conference League", winamax: 151677, betclic: 28946 },
-  { key: "fr_ligue2", label: "Ligue 2", winamax: 19, betclic: 19 },
-  { key: "fr_cdf", label: "Coupe de France", winamax: 77, betclic: 36 },
-];
+export type Competition = { id: string; name: string; country: string; url: string };
 
-const num = (v: unknown): number | undefined => (typeof v === "number" && v >= 1 ? v : undefined);
-const low = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+const odd = (v: unknown): number | undefined => {
+  const n = typeof v === "string" ? Number(v.replace(",", ".")) : v;
+  return typeof n === "number" && Number.isFinite(n) && n >= 1 ? n : undefined;
+};
+const full = (o: { "1"?: number; X?: number; "2"?: number }): o is H2H => !!(o["1"] && o.X && o["2"]);
+export const plain = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+export const slugify = (s: string) =>
+  plain(s).replace(/['’.]/g, " ").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+const decode = (s: string) =>
+  s.replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+
+// Heure locale de Paris ("2026-12-14T21:00:00") → ISO UTC
+export function parisToUtc(local: string): string {
+  const asUtc = new Date(local.slice(0, 19) + "Z");
+  const paris = asUtc.toLocaleString("sv-SE", { timeZone: "Europe/Paris" }).replace(" ", "T");
+  const offset = new Date(paris + "Z").getTime() - asUtc.getTime();
+  return new Date(asUtc.getTime() - offset).toISOString();
+}
 
 // ---------------------------------------------------------------------------
-// Winamax
+// Winamax : une seule page contient tous les matchs de foot à venir
 // ---------------------------------------------------------------------------
 export function extractWinamaxState(html: string): any | null {
   const m = html.match(/var PRELOADED_STATE = ([\s\S]*?);\s*var BETTING_CONFIGURATION/);
@@ -54,31 +58,17 @@ export function extractWinamaxState(html: string): any | null {
   }
 }
 
-function winamaxOutcomes(state: any, betId: string | number) {
-  const bet = state?.bets?.[String(betId)];
-  return (bet?.outcomes ?? []).map((id: number) => ({
-    code: String(state?.outcomes?.[String(id)]?.code ?? ""),
-    label: String(state?.outcomes?.[String(id)]?.label ?? ""),
-    odd: num(state?.odds?.[String(id)]),
-  }));
-}
-
-function winamaxH2h(state: any, betId: string | number) {
-  const o: BookOdds["h2h"] = {};
-  for (const x of winamaxOutcomes(state, betId)) {
-    if (x.code === "1") o.home = x.odd;
-    else if (x.code.toLowerCase() === "x") o.draw = x.odd;
-    else if (x.code === "2") o.away = x.odd;
-  }
-  return o;
-}
-
-// Liste des matchs à venir (page « Football ») avec la cote 1N2
-export function winamaxListing(state: any, tournamentIds: number[]): ScrapedMatch[] {
-  const out: ScrapedMatch[] = [];
+export function winamaxListing(state: any): Listed[] {
+  const out: Listed[] = [];
   for (const m of Object.values<any>(state?.matches ?? {})) {
-    if (m.sportId !== 1 || !tournamentIds.includes(m.tournamentId)) continue;
-    if (!m.competitor1Id || !m.competitor2Id || !m.mainBetId || m.status !== "PREMATCH") continue;
+    if (m.sportId !== 1 || m.status !== "PREMATCH" || !m.competitor1Id || !m.competitor2Id || !m.mainBetId) continue;
+    const bet = state?.bets?.[String(m.mainBetId)];
+    const o: { "1"?: number; X?: number; "2"?: number } = {};
+    for (const id of bet?.outcomes ?? []) {
+      const code = String(state?.outcomes?.[String(id)]?.code ?? "").toUpperCase();
+      if (code === "1" || code === "X" || code === "2") o[code] = odd(state?.odds?.[String(id)]);
+    }
+    if (!full(o)) continue;
     out.push({
       book: "winamax_fr",
       bookId: String(m.matchId),
@@ -86,57 +76,16 @@ export function winamaxListing(state: any, tournamentIds: number[]): ScrapedMatc
       home: String(m.competitor1Name ?? "").trim(),
       away: String(m.competitor2Name ?? "").trim(),
       kickoff: new Date(Number(m.matchStart) * 1000).toISOString(),
-      odds: { h2h: winamaxH2h(state, m.mainBetId) },
-      tournamentId: m.tournamentId,
+      league: String(state?.tournaments?.[String(m.tournamentId)]?.tournamentName ?? "").replace(/®/g, "").trim(),
+      country: String(state?.categories?.[String(m.categoryId)]?.categoryName ?? "").trim(),
+      h2h: o,
     });
   }
   return out;
 }
 
-// Tous les marchés utiles d'un match (page du match)
-export function winamaxMatchMarkets(state: any, matchId: string): BookOdds {
-  const match = state?.matches?.[matchId];
-  const home = low(String(match?.competitor1Name ?? ""));
-  const away = low(String(match?.competitor2Name ?? ""));
-  const odds: BookOdds = {};
-  const totals = new Map<number, { point: number; over?: number; under?: number }>();
-  for (const [betId, bet] of Object.entries<any>(state?.bets ?? {})) {
-    if (String(bet.matchId) !== String(matchId)) continue;
-    const market = String(bet.marketId);
-    if (market === "1") odds.h2h = winamaxH2h(state, betId);
-    else if (market === "10") {
-      const dc: Record<string, number> = {};
-      for (const x of winamaxOutcomes(state, betId)) {
-        const l = low(x.label);
-        const hasDraw = l.includes("nul");
-        const key = hasDraw && l.includes(home) ? "1X" : hasDraw && l.includes(away) ? "X2" : !hasDraw ? "12" : null;
-        if (key && x.odd) dc[key] = x.odd;
-      }
-      odds.double_chance = dc;
-    } else if (market === "29") {
-      const b: BookOdds["btts"] = {};
-      for (const x of winamaxOutcomes(state, betId)) {
-        if (/^oui/i.test(x.label)) b.yes = x.odd;
-        else if (/^non/i.test(x.label)) b.no = x.odd;
-      }
-      odds.btts = b;
-    } else if (market === "18") {
-      const point = Number(/total=([\d.]+)/.exec(String(bet.specialBetValue ?? ""))?.[1]);
-      if (!Number.isFinite(point) || point % 1 !== 0.5) continue;
-      const line = totals.get(point) ?? { point };
-      for (const x of winamaxOutcomes(state, betId)) {
-        if (/^plus/i.test(x.label)) line.over = x.odd;
-        else if (/^moins/i.test(x.label)) line.under = x.odd;
-      }
-      totals.set(point, line);
-    }
-  }
-  if (totals.size) odds.totals = [...totals.values()].sort((a, b) => a.point - b.point);
-  return odds;
-}
-
 // ---------------------------------------------------------------------------
-// Betclic
+// Betclic : la page Football liste les compétitions, chaque compétition ses matchs
 // ---------------------------------------------------------------------------
 export function extractBetclicState(html: string): any | null {
   const m = html.match(/<script id="ng-state" type="application\/json">([\s\S]*?)<\/script>/);
@@ -155,7 +104,27 @@ function betclicPayloads(state: any): any[] {
     .filter(Boolean);
 }
 
-// Toutes les sélections { name, odds } contenues dans un marché, quelle que soit sa mise en page
+export function betclicCompetitions(state: any): Competition[] {
+  const out = new Map<string, Competition>();
+  for (const p of betclicPayloads(state)) {
+    for (const sport of p.sports ?? []) {
+      for (const country of sport.countries ?? []) {
+        for (const c of country.competitions ?? []) {
+          if (c.sportCode !== "football" || c.isMultiCompetition || !c.competitionId) continue;
+          const id = String(c.competitionId);
+          out.set(id, {
+            id,
+            name: String(c.competitionName ?? "").trim(),
+            country: String(country.name ?? "").trim(),
+            url: `https://www.betclic.fr/football-s1/x-c${id}`,
+          });
+        }
+      }
+    }
+  }
+  return [...out.values()];
+}
+
 function collectSelections(node: any, out: { name: string; odds: number }[] = []) {
   if (Array.isArray(node)) node.forEach((n) => collectSelections(n, out));
   else if (node && typeof node === "object") {
@@ -167,101 +136,120 @@ function collectSelections(node: any, out: { name: string; odds: number }[] = []
 
 const isoDate = (s: string) => new Date(String(s).replace(/\.\d+Z$/, "Z")).toISOString();
 
-function betclicSr(match: any): string | null {
-  for (const w of match?.widgets ?? []) {
-    const ref = w?.widget?.sportradarWidget?.externalMatchRef;
-    if (ref) return String(ref);
-  }
-  return null;
-}
-
-function h2hFromSelections(sels: { name: string; odds: number }[], home: string, away: string) {
-  const o: BookOdds["h2h"] = {};
-  for (const s of sels) {
-    const n = low(s.name);
-    if (n === low(home)) o.home = num(s.odds);
-    else if (n === "nul" || n === "match nul") o.draw = num(s.odds);
-    else if (n === low(away)) o.away = num(s.odds);
-  }
-  if (!o.home && !o.away && sels.length === 3) {
-    o.home = num(sels[0].odds);
-    o.draw = num(sels[1].odds);
-    o.away = num(sels[2].odds);
-  }
-  return o;
-}
-
-const marketName = (m: any) => low(String(m?.name ?? "").replace(/\(t\. reg\)|\(t\. rég\)/gi, "")).replace(/\s+/g, " ").trim();
-
-// Liste des matchs d'une compétition (page de la compétition) avec la cote 1N2
-export function betclicListing(state: any): ScrapedMatch[] {
-  const out: ScrapedMatch[] = [];
+export function betclicListing(state: any, comp?: Pick<Competition, "name" | "country">): Listed[] {
+  const out: Listed[] = [];
   for (const p of betclicPayloads(state)) {
     for (const m of p.matches ?? []) {
       if (m.isLive || (m.contestants ?? []).length !== 2) continue;
       const home = String(m.contestants[0].name ?? "").trim();
       const away = String(m.contestants[1].name ?? "").trim();
-      const market = m.market;
-      const h2h = market && marketName(market).startsWith("resultat du match")
-        ? h2hFromSelections(collectSelections(market.mainSelections ?? market), home, away)
-        : {};
+      if (!m.market || !plain(String(m.market.name ?? "")).startsWith("resultat du match")) continue;
+      const sels = collectSelections(m.market.mainSelections ?? m.market);
+      const o: { "1"?: number; X?: number; "2"?: number } = {};
+      for (const s of sels) {
+        const n = plain(s.name);
+        if (n === plain(home)) o["1"] = odd(s.odds);
+        else if (n === "nul" || n === "match nul") o.X = odd(s.odds);
+        else if (n === plain(away)) o["2"] = odd(s.odds);
+      }
+      if (!full(o) && sels.length === 3) Object.assign(o, { "1": odd(sels[0].odds), X: odd(sels[1].odds), "2": odd(sels[2].odds) });
+      if (!full(o)) continue;
+      let sr: string | null = null;
+      for (const w of m.widgets ?? []) sr ??= w?.widget?.sportradarWidget?.externalMatchRef ? String(w.widget.sportradarWidget.externalMatchRef) : null;
       out.push({
         book: "betclic_fr",
         bookId: String(m.matchId),
-        sr: betclicSr(m),
+        sr,
         home,
         away,
         kickoff: isoDate(m.matchDateUtc),
-        odds: { h2h },
+        league: comp?.name ?? "",
+        country: comp?.country ?? "",
+        h2h: o,
       });
     }
   }
   return out;
 }
 
-// Tous les marchés utiles d'un match (page du match)
-export function betclicMatchMarkets(state: any): BookOdds {
-  const p = betclicPayloads(state).find((x) => x.match);
-  const match = p?.match;
-  if (!match) return {};
-  const home = String(match.contestants?.[0]?.name ?? "");
-  const away = String(match.contestants?.[1]?.name ?? "");
-  const markets = [...(match.markets ?? []), ...(match.subCategories ?? []).flatMap((s: any) => s.markets ?? [])];
-  const odds: BookOdds = {};
-  const totals = new Map<number, { point: number; over?: number; under?: number }>();
-  for (const mk of markets) {
-    const name = marketName(mk);
-    const sels = collectSelections(mk);
-    if (name === "resultat du match") odds.h2h = h2hFromSelections(sels, home, away);
-    else if (name === "double chance") {
-      const dc: Record<string, number> = {};
-      for (const s of sels) {
-        const n = low(s.name);
-        const hasDraw = /\bnul\b/.test(n);
-        const key = hasDraw && n.includes(low(home)) ? "1X" : hasDraw && n.includes(low(away)) ? "X2" : !hasDraw ? "12" : null;
-        if (key && num(s.odds)) dc[key] = s.odds;
-      }
-      odds.double_chance = dc;
-    } else if (name === "les 2 equipes marquent") {
-      const b: BookOdds["btts"] = {};
-      for (const s of sels) {
-        if (/^oui/i.test(s.name)) b.yes = num(s.odds);
-        else if (/^non/i.test(s.name)) b.no = num(s.odds);
-      }
-      odds.btts = b;
-    } else if (name === "nombre total de buts") {
-      for (const s of sels) {
-        const m = /^([+-])\s*de\s*([\d,.]+)/.exec(s.name.trim());
-        if (!m) continue;
-        const point = Number(m[2].replace(",", "."));
-        if (!Number.isFinite(point) || point % 1 !== 0.5) continue;
-        const line = totals.get(point) ?? { point };
-        if (m[1] === "+") line.over = num(s.odds);
-        else line.under = num(s.odds);
-        totals.set(point, line);
-      }
+// ---------------------------------------------------------------------------
+// Unibet : la page Football donne l'arbre des compétitions, chaque compétition ses matchs
+// ---------------------------------------------------------------------------
+export function extractUnibetState(html: string): any | null {
+  const m = html.match(/<script id="serverApp-state" type="application\/json">([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  try {
+    return JSON.parse(m[1]);
+  } catch {
+    return null;
+  }
+}
+
+export function unibetCompetitions(state: any): Competition[] {
+  const foot = (state?.Ept?.ept ?? []).find((s: any) => String(s.id) === "240" || s.code === "FOOT");
+  const out: Competition[] = [];
+  for (const country of foot?.path ?? []) {
+    for (const c of country.path ?? []) {
+      if (!c.count) continue;
+      const cs = slugify(String(country.desc ?? "")), ls = slugify(String(c.desc ?? ""));
+      if (!cs || !ls) continue;
+      out.push({
+        id: `${cs}/${ls}`,
+        name: String(c.desc).trim(),
+        country: String(country.desc).trim(),
+        url: `https://www.unibet.fr/paris-football/${cs}/${ls}`,
+      });
     }
   }
-  if (totals.size) odds.totals = [...totals.values()].sort((a, b) => a.point - b.point);
-  return odds;
+  return out;
+}
+
+export function unibetListing(html: string, country = ""): Listed[] {
+  // Dates et équipes : JSON-LD des matchs (heure de Paris, sans fuseau)
+  const ldRaw = html.match(/<script id="sport-main-jsonLd" type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
+  const info = new Map<string, { start: string; home: string; away: string; league: string }>();
+  try {
+    for (const e of ldRaw ? JSON.parse(ldRaw) : []) {
+      const id = /\/(\d+)\/[^/]+$/.exec(String(e?.url ?? ""))?.[1];
+      if (!id || e?.["@type"] !== "SportsEvent" || !e.startDate) continue;
+      info.set(id, {
+        start: String(e.startDate),
+        home: String(e.homeTeam?.name ?? ""),
+        away: String(e.awayTeam?.name ?? ""),
+        league: String(e.superEvent?.name ?? ""),
+      });
+    }
+  } catch {
+    // JSON-LD illisible : aucun match
+  }
+
+  // Cotes : les 3 issues (équipe 1, N, équipe 2) affichées sous chaque match
+  const out: Listed[] = [];
+  const seen = new Set<string>();
+  const parts = html.split('<a class="psel-event__link"').slice(1);
+  for (const part of parts) {
+    const id = /href="[^"]*\/(\d+)\/[^"/]+"/.exec(part)?.[1];
+    if (!id || seen.has(id)) continue;
+    const meta = info.get(id);
+    if (!meta) continue;
+    const labels = [...part.matchAll(/psel-outcome__label">([^<]*)</g)].map((x) => decode(x[1]));
+    const values = [...part.matchAll(/psel-outcome__data">([^<]*)</g)].map((x) => odd(decode(x[1])));
+    if (labels.length < 3 || values.length < 3 || labels[1] !== "N") continue;
+    const o = { "1": values[0], X: values[1], "2": values[2] };
+    if (!full(o)) continue;
+    const names = [...part.matchAll(/psel-opponent__name">([^<]*)</g)].map((x) => decode(x[1]));
+    seen.add(id);
+    out.push({
+      book: "unibet_fr",
+      bookId: id,
+      sr: null,
+      home: meta.home || names[0] || "",
+      away: meta.away || names[1] || "",
+      kickoff: parisToUtc(meta.start),
+      league: meta.league,
+      country,
+      h2h: o,
+    });
+  }
+  return out;
 }

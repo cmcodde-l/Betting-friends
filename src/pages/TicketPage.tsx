@@ -1,258 +1,441 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { loadTicket, useRealtime } from "../lib/data";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
-import { useUserId } from "../lib/auth";
-import type { Selection, Ticket } from "../lib/types";
-import { BOOKS, errorText, fmtEuros, fmtOdds, isLive, ticketOutcome } from "../lib/format";
-import TicketCard from "../components/TicketCard";
-import Chat from "../components/Chat";
-import { DecimalInput } from "../components/SelectionEditor";
-import { Loading, Sheet, Switch, TopBar, useToast } from "../components/ui";
+import { useAuth } from "../lib/auth";
+import { loadTicket, seenSwipeHint, useRealtime } from "../lib/data";
+import {
+  BOOKS, bookName, errorText, fmtEuros, fmtOdds, oddOf, OUTCOMES, outcomeShort, pickLabel, REACTIONS, started, ticketSummary, whenShort,
+} from "../lib/format";
+import type { Book, MatchEvent, Outcome, SharedTicket, TicketPick } from "../lib/types";
+import { Avatar, BookBadge, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
+import { SwipeRow } from "../components/SwipeRow";
+import { MatchPicker } from "../components/MatchPicker";
+import { Chat } from "../components/Chat";
 import { useGroup } from "./GroupLayout";
 
-const manual = (s: Selection) => s.status === "pending" && (s.market === "other" || !s.fixture_id || s.sport !== "football");
+const STATUS = { empty: "Vide", open: "En cours", won: "Gagné", lost: "Perdu" };
 
 export default function TicketPage() {
   const { tid } = useParams();
-  const { group, names } = useGroup();
-  const me = useUserId();
+  const [params, setParams] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
-  const [t, setT] = useState<Ticket | null | undefined>(undefined);
-  const [myCopy, setMyCopy] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<null | "play" | "settle" | "money">(null);
+  const { group, members, who } = useGroup();
+  const { session, profile, refreshProfile } = useAuth();
+  const me = session!.user.id;
+  const book: Book = profile?.bookmaker ?? "winamax_fr";
 
-  const load = useCallback(async () => {
-    try {
-      const ticket = await loadTicket(tid!);
-      setT(ticket);
-      if (ticket) {
-        const root = ticket.copied_from ?? ticket.id;
-        const { data } = await supabase.from("tickets").select("id").eq("copied_from", root).eq("user_id", me).maybeSingle();
-        setMyCopy(data?.id ?? null);
-      }
-    } catch (e) {
-      toast(errorText(e));
-    }
-  }, [tid, me, toast]);
+  const [t, setT] = useState<SharedTicket | null | undefined>(undefined);
+  const [tab, setTab] = useState<"picks" | "chat">("picks");
+  const [picker, setPicker] = useState<{ replace?: TicketPick } | null>(params.get("ajouter") ? {} : null);
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<"menu" | "rename" | "delete" | "book" | null>(null);
+  const [chatCount, setChatCount] = useState<number | null>(null);
 
+  const load = useCallback(() => {
+    loadTicket(tid!).then(setT).catch((e) => toast(errorText(e)));
+  }, [tid, toast]);
+  useEffect(load, [load]);
   useEffect(() => {
+    if (params.get("ajouter")) setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Temps réel : sélections, mises et réactions de ce ticket. Les suppressions n'arrivent
+  // qu'avec la clé : on recharge si elle concerne une ligne affichée.
+  const ids = useRef(new Set<string>());
+  ids.current = new Set(t?.shared_picks.map((p) => p.id) ?? []);
+  useRealtime(`ticket-${tid}`, [
+    { table: "shared_tickets", filter: `id=eq.${tid}` },
+    { table: "shared_picks", filter: `ticket_id=eq.${tid}` },
+    { table: "shared_picks", event: "DELETE" },
+    { table: "shared_stakes", filter: `ticket_id=eq.${tid}` },
+    { table: "shared_reactions", filter: `ticket_id=eq.${tid}` },
+    { table: "shared_reactions", event: "DELETE" },
+  ], (payload) => {
+    if (payload?.eventType === "DELETE" && payload.table === "shared_picks" && !ids.current.has(payload.old?.id)) return;
     load();
-  }, [load]);
+  });
 
-  const fixtureIds = (t?.selections ?? []).filter((s) => s.fixture_id).map((s) => s.fixture_id);
-  useRealtime(
-    `ticket-${tid}-${fixtureIds.join(",")}`,
-    [
-      { table: "tickets", filter: `id=eq.${tid}` },
-      { table: "selections", filter: `ticket_id=eq.${tid}` },
-      { table: "ticket_reactions", filter: `ticket_id=eq.${tid}` },
-      { table: "ticket_follows", filter: `ticket_id=eq.${tid}` },
-      ...(fixtureIds.length ? [{ table: "fixtures", filter: `id=in.(${fixtureIds.join(",")})`, event: "UPDATE" as const }] : []),
-    ],
-    load,
-  );
-  const live = t?.selections?.some((s) => isLive(s.fixture));
-  useEffect(() => {
-    if (!live) return;
-    const i = window.setInterval(load, 45000);
-    return () => window.clearInterval(i);
-  }, [live, load]);
+  const chosen = useMemo(() => new Map((t?.shared_picks ?? []).map((p) => [p.event_id, p.pick] as [string, Outcome])), [t]);
 
   if (t === undefined) return <Loading />;
-  if (t === null) return <Navigate to={`/g/${group.id}`} replace />;
-  if (t.is_collective && t.collective_id) return <Navigate to={`/g/${group.id}/c/${t.collective_id}`} replace />;
+  if (t === null) {
+    return (
+      <div className="screen">
+        <header className="bar"><Link to={`/g/${group.id}`} className="icon-btn" aria-label="Retour"><Icon name="back" /></Link><h1 className="bar-h1">Ticket introuvable</h1></header>
+        <main className="scroll pad"><p className="muted">Ce ticket a été supprimé.</p></main>
+      </div>
+    );
+  }
 
-  const mine = t.user_id === me;
-  const root = t.copied_from ?? t.id;
-  const ownerName = names.get(t.user_id)?.name ?? "?";
+  const picks = t.shared_picks;
+  const summary = ticketSummary(picks, book);
+  const mineStake = t.shared_stakes.find((s) => s.user_id === me);
+  const canDelete = t.created_by === me || members.some((m) => m.id === me && m.role === "admin");
 
-  async function settleSelection(s: Selection, status: Selection["status"]) {
-    const { error } = await supabase.from("selections").update({ status, settled_by: "manual", live_state: null }).eq("id", s.id);
-    if (error) return toast(errorText(error));
-    const sels = (t!.selections ?? []).map((x) => (x.id === s.id ? { ...x, status } : x));
-    const outcome = ticketOutcome(t!.kind, sels);
-    if (outcome !== "pending" && t!.status === "pending") {
-      await supabase.rpc("settle_ticket", { p_ticket: t!.id, p_status: outcome });
+  // --- Actions sur les sélections ---------------------------------------------------
+  async function onPick(m: MatchEvent, o: Outcome): Promise<boolean> {
+    const base = { event_id: m.id, home: m.home_team, away: m.away_team, league: m.league, country: m.country, kickoff: m.commence_time, odds: m.odds, pick: o, result: "pending" };
+    const existing = picks.find((p) => p.event_id === m.id);
+    let error;
+    if (picker?.replace) {
+      if (existing && existing.id !== picker.replace.id) {
+        toast("Ce match est déjà dans le ticket");
+        return false;
+      }
+      ({ error } = await supabase.from("shared_picks").update(base).eq("id", picker.replace.id));
+      if (!error) toast(`${m.home_team} – ${m.away_team} remplace ${picker.replace.home} – ${picker.replace.away}`);
+    } else if (existing) {
+      ({ error } = existing.pick === o
+        ? await supabase.from("shared_picks").delete().eq("id", existing.id)
+        : await supabase.from("shared_picks").update({ pick: o }).eq("id", existing.id));
+    } else {
+      ({ error } = await supabase.from("shared_picks").insert({ ...base, ticket_id: t!.id, added_by: me }));
     }
+    if (error) {
+      toast(errorText(error));
+      return false;
+    }
+    load();
+    return true;
+  }
+
+  async function changePick(p: TicketPick, o: Outcome) {
+    if (p.pick === o || started(p.kickoff)) return;
+    setT((cur) => cur && { ...cur, shared_picks: cur.shared_picks.map((x) => (x.id === p.id ? { ...x, pick: o } : x)) });
+    const { error } = await supabase.from("shared_picks").update({ pick: o }).eq("id", p.id);
+    if (error) toast(errorText(error));
     load();
   }
 
-  async function remove() {
-    if (!confirm("Supprimer ce ticket pour tout le groupe ?")) return;
-    const { error } = await supabase.from("tickets").delete().eq("id", t!.id);
-    if (error) return toast(errorText(error));
-    nav(`/g/${group.id}`, { replace: true });
+  async function removePick(p: TicketPick) {
+    setT((cur) => cur && { ...cur, shared_picks: cur.shared_picks.filter((x) => x.id !== p.id) });
+    const { error } = await supabase.from("shared_picks").delete().eq("id", p.id);
+    if (error) toast(errorText(error));
+    else toast(`${p.home} – ${p.away} retiré`);
+    load();
   }
 
-  const manualSels = mine ? (t.selections ?? []).filter(manual) : [];
+  async function setResult(p: TicketPick, result: TicketPick["result"]) {
+    const { error } = await supabase.from("shared_picks").update({ result }).eq("id", p.id);
+    if (error) toast(errorText(error));
+    load();
+  }
+
+  async function toggleReaction(emoji: string) {
+    const mine = t!.shared_reactions.some((r) => r.user_id === me && r.emoji === emoji);
+    setT((cur) => cur && {
+      ...cur,
+      shared_reactions: mine
+        ? cur.shared_reactions.filter((r) => !(r.user_id === me && r.emoji === emoji))
+        : [...cur.shared_reactions, { ticket_id: cur.id, user_id: me, emoji }],
+    });
+    const { error } = mine
+      ? await supabase.from("shared_reactions").delete().match({ ticket_id: t!.id, user_id: me, emoji })
+      : await supabase.from("shared_reactions").insert({ ticket_id: t!.id, user_id: me, emoji });
+    if (error) {
+      toast(errorText(error));
+      load();
+    }
+  }
+
+  async function setBook(b: Book) {
+    const { error } = await supabase.from("profiles").update({ bookmaker: b }).eq("id", me);
+    if (error) return toast(errorText(error));
+    await refreshProfile();
+    setSheet(null);
+    toast(`Cotes ${bookName(b)} affichées`);
+  }
+
+  const others = t.shared_stakes.filter((s) => s.user_id !== me && Number(s.stake) > 0);
+  const showHint = picks.length > 0 && !seenSwipeHint();
 
   return (
-    <>
-      <TopBar title={t.copied_from ? "Ma copie" : mine ? "Mon ticket" : `Ticket de ${ownerName}`} back={`/g/${group.id}`} />
-      <main className="content" style={{ paddingBottom: 20 }}>
-        {t.copied_from && (
-          <p className="note">
-            Ta copie d'un <Link to={`/g/${group.id}/t/${t.copied_from}`}><b>ticket du groupe</b></Link>. Le chat est partagé avec l'original.
-          </p>
-        )}
-        <TicketCard ticket={t} names={names} onChanged={load} link={false} />
+    <div className="screen ticket-screen">
+      <header className="bar">
+        <Link to={`/g/${group.id}`} className="icon-btn" aria-label="Retour aux tickets"><Icon name="back" /></Link>
+        <button className="bar-h1 as-btn" onClick={() => setSheet("rename")} aria-label="Renommer le ticket">
+          <span className="ellipsis">{t.title}</span>
+          <span className={`pill s-${summary.status}`}>{STATUS[summary.status]}</span>
+        </button>
+        <button className="icon-btn" onClick={() => setSheet("menu")} aria-label="Plus d'actions"><Icon name="more" /></button>
+      </header>
 
-        {manualSels.length > 0 && (
-          <div className="card" style={{ marginBottom: 14 }}>
-            <b>À clôturer à la main</b>
-            <p className="small muted" style={{ margin: "4px 0 8px" }}>Ces paris ne sont pas suivis automatiquement.</p>
-            {manualSels.map((s) => (
-              <div key={s.id} className="row" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-                <span className="grow small">
-                  <b>{s.label}</b>
-                  <br />
-                  <span className="muted">{s.event_label}</span>
-                </span>
-                <button className="btn small" onClick={() => settleSelection(s, "won")} aria-label="Gagné">✓</button>
-                <button className="btn small danger" onClick={() => settleSelection(s, "lost")} aria-label="Perdu">✕</button>
-                <button className="btn small ghost" onClick={() => settleSelection(s, "void")} aria-label="Remboursé">↺</button>
-              </div>
-            ))}
+      <section className={`slip ${tab === "chat" ? "compact" : ""}`} aria-label="Résumé du ticket">
+        <div className="slip-figures">
+          <button className="slip-fig odds" onClick={() => setSheet("book")} aria-label={`Cote totale chez ${bookName(book)}, changer de bookmaker`}>
+            <small><BookBadge book={book} size={16} /> Cote</small>
+            <b>{fmtOdds(summary.total)}</b>
+          </button>
+          <StakeStepper
+            key={t.id}
+            initial={mineStake ? Number(mineStake.stake) : Number(profile?.default_stake ?? 10)}
+            saved={!!mineStake}
+            onSave={async (v) => {
+              const { error } = await supabase.from("shared_stakes").upsert({ ticket_id: t.id, user_id: me, stake: v, updated_at: new Date().toISOString() });
+              if (error) toast(errorText(error));
+            }}
+            gain={summary.total}
+          />
+        </div>
+        {summary.missing > 0 && (
+          <p className="slip-note">{summary.missing} match{summary.missing > 1 ? "s" : ""} sans cote chez {bookName(book)} : gain non calculable.</p>
+        )}
+        <div className="slip-social">
+          <div className="reactions">
+            {REACTIONS.map((e) => {
+              const n = t.shared_reactions.filter((r) => r.emoji === e).length;
+              const mine = t.shared_reactions.some((r) => r.emoji === e && r.user_id === me);
+              return (
+                <button key={e} className={`react ${mine ? "on" : ""}`} onClick={() => toggleReaction(e)} aria-pressed={mine} aria-label={`Réagir ${e}`}>
+                  {e}{n > 0 && <span>{n}</span>}
+                </button>
+              );
+            })}
           </div>
-        )}
-
-        <div className="row" style={{ flexWrap: "wrap", marginBottom: 6 }}>
-          {!mine && !myCopy && t.status === "pending" && (
-            <button className="btn primary grow" onClick={() => setSheet("play")}>🎟️ Je le joue aussi</button>
-          )}
-          {!mine && myCopy && (
-            <Link className="btn grow" to={`/g/${group.id}/t/${myCopy}`}>✓ Tu l'as joué · voir ma copie</Link>
-          )}
-          {mine && (
-            <>
-              <button className="btn grow" onClick={() => setSheet("money")}>💶 Mise</button>
-              <button className="btn grow" onClick={() => setSheet("settle")}>🏁 Clôturer</button>
-              {!t.copied_from && <button className="btn danger" onClick={remove} aria-label="Supprimer">🗑️</button>}
-            </>
+          {others.length > 0 && (
+            <div className="stakers" aria-label="Mises des potes">
+              {others.map((s) => (
+                <span key={s.user_id} className="staker" title={who(s.user_id).name}>
+                  <Avatar emoji={who(s.user_id).emoji} size={20} />
+                  {fmtEuros(Number(s.stake))}
+                </span>
+              ))}
+            </div>
           )}
         </div>
+      </section>
 
-        <h2 className="section-title">Le chat du pari</h2>
-        <Chat thread={{ ticket_id: root }} names={names} />
-      </main>
+      <div className="tabs-wrap">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "picks", label: <>Matchs <span className="count">{picks.length}</span></> },
+            { value: "chat", label: <>Chat <span className="count">{chatCount ?? t.messages?.[0]?.count ?? 0}</span></> },
+          ]}
+        />
+      </div>
 
-      {sheet === "play" && <PlaySheet ticket={t} onClose={() => setSheet(null)} onDone={(id) => { setSheet(null); nav(`/g/${group.id}/t/${id}`); }} />}
-      {sheet === "settle" && <SettleSheet ticket={t} onClose={() => setSheet(null)} onDone={() => { setSheet(null); load(); }} />}
-      {sheet === "money" && <MoneySheet ticket={t} onClose={() => setSheet(null)} onDone={() => { setSheet(null); load(); }} />}
+      {tab === "picks" ? (
+        <>
+          <main className="scroll picks-scroll">
+            {picks.length === 0 ? (
+              <div className="empty small">
+                <p>Ce ticket est vide. Ajoute des matchs : tes potes pourront les changer ou en ajouter.</p>
+              </div>
+            ) : (
+              <ul className="pick-list">
+                {picks.map((p) => (
+                  <li key={p.id}>
+                    <PickRow
+                      p={p}
+                      book={book}
+                      addedBy={who(p.added_by)}
+                      open={openRow === p.id}
+                      onOpenChange={(o) => setOpenRow(o ? p.id : null)}
+                      onChange={(o) => changePick(p, o)}
+                      onReplace={() => setPicker({ replace: p })}
+                      onRemove={() => removePick(p)}
+                      onResult={(r) => setResult(p, r)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+            {showHint && (
+              <p className="hint" onClick={() => seenSwipeHint(true)}>
+                Glisse un match vers la gauche pour le remplacer ou le retirer. Touche 1, N ou 2 pour changer le choix.
+              </p>
+            )}
+          </main>
+          <footer className="dock">
+            <button className="btn primary block big" onClick={() => setPicker({})}>
+              <Icon name="plus" /> Ajouter un match
+            </button>
+          </footer>
+        </>
+      ) : (
+        <Chat ticketId={t.id} me={me} who={who} onCount={setChatCount} />
+      )}
+
+      {picker && (
+        <MatchPicker
+          book={book}
+          chosen={chosen}
+          replacing={picker.replace ? `${picker.replace.home} – ${picker.replace.away}` : null}
+          onPick={onPick}
+          onClose={() => setPicker(null)}
+        />
+      )}
+
+      {sheet === "menu" && (
+        <Sheet title="Ticket" onClose={() => setSheet(null)}>
+          <div className="menu">
+            <button onClick={() => setSheet("rename")}><Icon name="pen" /> Renommer</button>
+            <button onClick={async () => {
+              const url = `${location.origin}${import.meta.env.BASE_URL}g/${group.id}/t/${t.id}`;
+              try {
+                if (navigator.share) await navigator.share({ title: t.title, url });
+                else {
+                  await navigator.clipboard.writeText(url);
+                  toast("Lien du ticket copié");
+                }
+              } catch { /* annulé */ }
+              setSheet(null);
+            }}><Icon name="share" /> Partager le lien</button>
+            <button onClick={() => setSheet("book")}><Icon name="swap" /> Changer de bookmaker</button>
+            {canDelete && <button className="danger" onClick={() => setSheet("delete")}><Icon name="trash" /> Supprimer le ticket</button>}
+          </div>
+        </Sheet>
+      )}
+      {sheet === "rename" && <RenameSheet title={t.title} onClose={() => setSheet(null)} onSave={async (title) => {
+        const { error } = await supabase.from("shared_tickets").update({ title }).eq("id", t.id);
+        if (error) return toast(errorText(error));
+        setSheet(null);
+        load();
+      }} />}
+      {sheet === "delete" && (
+        <Sheet title="Supprimer ce ticket ?" onClose={() => setSheet(null)}>
+          <p className="muted">Les matchs, les mises et le chat de « {t.title} » seront effacés pour tout le groupe.</p>
+          <div className="row-btns">
+            <button className="btn ghost" onClick={() => setSheet(null)}>Annuler</button>
+            <button className="btn danger" onClick={async () => {
+              const { error } = await supabase.from("shared_tickets").delete().eq("id", t.id);
+              if (error) return toast(errorText(error));
+              toast("Ticket supprimé");
+              nav(`/g/${group.id}`, { replace: true });
+            }}>Supprimer</button>
+          </div>
+        </Sheet>
+      )}
+      {sheet === "book" && (
+        <Sheet title="Mon bookmaker" onClose={() => setSheet(null)}>
+          <p className="muted">Les cotes et le gain affichés sont ceux de ton bookmaker. Chacun choisit le sien.</p>
+          <div className="book-choice">
+            {BOOKS.map((b) => (
+              <button key={b.key} className={book === b.key ? "on" : ""} onClick={() => setBook(b.key)}>
+                <BookBadge book={b.key} size={30} />
+                <span>{b.name}</span>
+                {book === b.key && <Icon name="check" />}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+function PickRow({ p, book, addedBy, open, onOpenChange, onChange, onReplace, onRemove, onResult }: {
+  p: TicketPick;
+  book: Book;
+  addedBy: { name: string; emoji: string };
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onChange: (o: Outcome) => void;
+  onReplace: () => void;
+  onRemove: () => void;
+  onResult: (r: TicketPick["result"]) => void;
+}) {
+  const live = started(p.kickoff);
+  const actions = live
+    ? [
+        { label: "Gagné", icon: "check", tone: "win" as const, onClick: () => onResult(p.result === "won" ? "pending" : "won") },
+        { label: "Perdu", icon: "x", tone: "loss" as const, onClick: () => onResult(p.result === "lost" ? "pending" : "lost") },
+        { label: "Retirer", icon: "trash", tone: "danger" as const, onClick: onRemove },
+      ]
+    : [
+        { label: "Remplacer", icon: "swap", tone: "ink" as const, onClick: onReplace },
+        { label: "Retirer", icon: "trash", tone: "danger" as const, onClick: onRemove },
+      ];
+  return (
+    <SwipeRow actions={actions} open={open} onOpenChange={onOpenChange}>
+      <div className={`pick-row res-${p.result} ${live ? "live" : ""}`}>
+        <div className="pr-info">
+          <span className="pr-meta">
+            <span className="pr-when">{live ? (p.result === "pending" ? "Commencé" : p.result === "won" ? "Gagné" : p.result === "lost" ? "Perdu" : "Remboursé") : whenShort(p.kickoff)}</span>
+            {p.league && <span className="pr-league">{p.league}</span>}
+          </span>
+          <span className="pr-teams">
+            <span className={p.pick === "1" ? "chosen" : ""}>{p.home}</span>
+            <span className={p.pick === "2" ? "chosen" : ""}>{p.away}</span>
+          </span>
+          <span className="pr-by" title={`Ajouté par ${addedBy.name}`}>{addedBy.emoji} {pickLabel(p)}</span>
+        </div>
+        <div className="odds3" role="radiogroup" aria-label={`${p.home} – ${p.away}`}>
+          {OUTCOMES.map((o) => (
+            <button
+              key={o}
+              role="radio"
+              aria-checked={p.pick === o}
+              className={`odd ${p.pick === o ? "on" : ""}`}
+              disabled={live && p.pick !== o}
+              onClick={() => onChange(o)}
+            >
+              <small>{outcomeShort(o)}</small>
+              <b>{fmtOdds(oddOf(p.odds, book, o))}</b>
+            </button>
+          ))}
+        </div>
+      </div>
+    </SwipeRow>
+  );
+}
+
+function StakeStepper({ initial, saved, onSave, gain }: { initial: number; saved: boolean; onSave: (v: number) => Promise<void>; gain: number | null }) {
+  const [v, setV] = useState(initial);
+  const [editing, setEditing] = useState(false);
+  const timer = useRef<number>();
+  const commit = (n: number) => {
+    const val = Math.max(0, Math.min(100000, Math.round(n * 100) / 100));
+    setV(val);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => onSave(val), 600);
+  };
+  const step = v < 20 ? 1 : v < 100 ? 5 : 10;
+  return (
+    <>
+      <div className="slip-fig stake">
+        <small>Ma mise{!saved && " (par défaut)"}</small>
+        <div className="stepper">
+          <button onClick={() => commit(v - step)} aria-label="Baisser la mise" disabled={v <= 0}><Icon name="minus" size={16} /></button>
+          {editing ? (
+            <input
+              autoFocus
+              inputMode="decimal"
+              defaultValue={String(v).replace(".", ",")}
+              aria-label="Ma mise en euros"
+              onBlur={(e) => {
+                setEditing(false);
+                const n = Number(e.target.value.replace(",", ".").replace(/[^\d.]/g, ""));
+                if (Number.isFinite(n)) commit(n);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            />
+          ) : (
+            <button className="amount" onClick={() => setEditing(true)} aria-label="Saisir ma mise">{fmtEuros(v)}</button>
+          )}
+          <button onClick={() => commit(v + step)} aria-label="Augmenter la mise"><Icon name="plus" size={16} /></button>
+        </div>
+      </div>
+      <div className="slip-fig gain">
+        <small>Gain potentiel</small>
+        <b>{gain ? fmtEuros(v * gain, 2) : "–"}</b>
+      </div>
     </>
   );
 }
 
-export function PlaySheet({ ticket, bookTotals, onClose, onDone }: {
-  ticket: Ticket; bookTotals?: Partial<Record<string, number>>; onClose: () => void; onDone: (id: string) => void;
-}) {
-  const toast = useToast();
-  const [stake, setStake] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const choices = BOOKS.filter((b) => bookTotals?.[b.key]);
-  const [book, setBook] = useState<string | null>(() => {
-    if (!choices.length) return null;
-    return [...choices].sort((a, b) => (bookTotals![b.key] ?? 0) - (bookTotals![a.key] ?? 0))[0].key;
-  });
-  const chosen = BOOKS.find((b) => b.key === book);
-  const odds = book && bookTotals?.[book] ? bookTotals[book]! : ticket.total_odds;
-  async function play() {
-    setBusy(true);
-    const { data, error } = await supabase.rpc("play_ticket", {
-      p_ticket: ticket.id,
-      p_stake: stake,
-      p_bookmaker: chosen?.name ?? null,
-      p_total_odds: book ? odds : null,
-    });
-    setBusy(false);
-    if (error) return toast(errorText(error));
-    toast("Ticket ajouté à tes paris 🎟️");
-    onDone(data as string);
-  }
+function RenameSheet({ title, onClose, onSave }: { title: string; onClose: () => void; onSave: (t: string) => void }) {
+  const [v, setV] = useState(title);
   return (
-    <Sheet title="Je le joue aussi" onClose={onClose}>
-      <p className="muted">Joue-le chez ton bookmaker, puis enregistre-le ici : il comptera dans tes stats et tu recevras le direct.</p>
-      {choices.length > 0 && (
-        <div className="field">
-          <span>Joué chez</span>
-          <div className="seg">
-            {choices.map((b) => (
-              <button key={b.key} className={book === b.key ? "on" : ""} onClick={() => setBook(b.key)}>
-                {b.name}
-                <small>cote {fmtOdds(bookTotals![b.key])}</small>
-              </button>
-            ))}
-            <button className={book === null ? "on" : ""} onClick={() => setBook(null)}>
-              Autre<small>cote {fmtOdds(ticket.total_odds)}</small>
-            </button>
-          </div>
-        </div>
-      )}
-      <label className="field">
-        <span>Ma mise (facultatif)</span>
-        <DecimalInput value={stake} onChange={setStake} placeholder="5 €" />
-      </label>
-      {stake !== null && odds && <p className="small muted">Gain possible : {fmtEuros(stake * Number(odds))}</p>}
-      <button className="btn primary block" disabled={busy} onClick={play}>Enregistrer</button>
-    </Sheet>
-  );
-}
-
-function SettleSheet({ ticket, onClose, onDone }: { ticket: Ticket; onClose: () => void; onDone: () => void }) {
-  const toast = useToast();
-  const [status, setStatus] = useState<Ticket["status"]>(ticket.status === "pending" ? "won" : ticket.status);
-  const [cashout, setCashout] = useState<number | null>(ticket.ticket_money?.cashout_amount ?? null);
-  async function save() {
-    if (status === "cashout" && cashout === null) return toast("Indique le montant encaissé");
-    const { error } = await supabase.rpc("settle_ticket", { p_ticket: ticket.id, p_status: status, p_cashout: cashout });
-    if (error) return toast(errorText(error));
-    onDone();
-  }
-  return (
-    <Sheet title="Clôturer le ticket" onClose={onClose}>
-      <p className="muted small">Les matchs suivis se règlent tout seuls. Utilise ceci pour un cash out, un système ou une correction.</p>
-      <div className="seg" style={{ marginBottom: 14 }}>
-        {(["won", "lost", "void", "cashout", "pending"] as const).map((s) => (
-          <button key={s} className={status === s ? "on" : ""} onClick={() => setStatus(s)}>
-            {{ won: "Gagné", lost: "Perdu", void: "Remb.", cashout: "Cash out", pending: "En cours" }[s]}
-          </button>
-        ))}
-      </div>
-      {status === "cashout" && (
-        <label className="field">
-          <span>Montant encaissé</span>
-          <DecimalInput value={cashout} onChange={setCashout} placeholder="18 €" />
-        </label>
-      )}
-      <button className="btn primary block" onClick={save}>Valider</button>
-    </Sheet>
-  );
-}
-
-function MoneySheet({ ticket, onClose, onDone }: { ticket: Ticket; onClose: () => void; onDone: () => void }) {
-  const toast = useToast();
-  const [stake, setStake] = useState<number | null>(ticket.ticket_money?.stake ?? null);
-  const [visible, setVisible] = useState(ticket.stake_visible);
-  async function save() {
-    const { error } = await supabase.from("ticket_money").upsert({ ticket_id: ticket.id, stake });
-    if (error) return toast(errorText(error));
-    if (visible !== ticket.stake_visible) await supabase.from("tickets").update({ stake_visible: visible }).eq("id", ticket.id);
-    if (ticket.status !== "pending") await supabase.rpc("settle_ticket", { p_ticket: ticket.id, p_status: ticket.status, p_cashout: ticket.ticket_money?.cashout_amount ?? null });
-    onDone();
-  }
-  return (
-    <Sheet title="Ma mise" onClose={onClose}>
-      <label className="field">
-        <span>Mise</span>
-        <DecimalInput value={stake} onChange={setStake} placeholder="10 €" />
-      </label>
-      <div className="toggle">
-        <span>Visible par le groupe</span>
-        <Switch on={visible} onChange={setVisible} label="Mise visible" />
-      </div>
-      <button className="btn primary block" onClick={save}>Enregistrer</button>
+    <Sheet title="Nom du ticket" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) onSave(v.trim()); }}>
+        <input className="input" autoFocus value={v} maxLength={60} onChange={(e) => setV(e.target.value)} aria-label="Nom du ticket" />
+        <button className="btn primary block" style={{ marginTop: 12 }} disabled={!v.trim()}>Enregistrer</button>
+      </form>
     </Sheet>
   );
 }

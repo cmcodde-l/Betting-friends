@@ -7,17 +7,10 @@ import { Loading, ToastProvider } from "./components/ui";
 import Login from "./pages/Login";
 import Groups from "./pages/Groups";
 import GroupLayout from "./pages/GroupLayout";
-import Feed from "./pages/Feed";
+import GroupHome from "./pages/GroupHome";
 
-const NewTicket = lazy(() => import("./pages/NewTicket"));
 const TicketPage = lazy(() => import("./pages/TicketPage"));
-const Collectives = lazy(() => import("./pages/Collectives"));
-const CollectivePage = lazy(() => import("./pages/CollectivePage"));
-const Stats = lazy(() => import("./pages/Stats"));
-const Analyses = lazy(() => import("./pages/Analyses"));
-const MatchPage = lazy(() => import("./pages/MatchPage"));
-const ProfilePage = lazy(() => import("./pages/ProfilePage"));
-const SharedCapture = lazy(() => import("./pages/SharedCapture"));
+const Settings = lazy(() => import("./pages/Settings"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -66,17 +59,11 @@ export default function App() {
               <Route path="/rejoindre/:code" element={<Join />} />
               <Route path="/" element={<RequireAuth><Home /></RequireAuth>} />
               <Route path="/groupes" element={<RequireAuth><Groups /></RequireAuth>} />
-              <Route path="/profil" element={<RequireAuth><ProfilePage /></RequireAuth>} />
-              <Route path="/partage" element={<RequireAuth><SharedCapture /></RequireAuth>} />
+              <Route path="/reglages" element={<RequireAuth><Settings /></RequireAuth>} />
+              <Route path="/profil" element={<Navigate to="/reglages" replace />} />
               <Route path="/g/:gid" element={<RequireAuth><GroupLayout /></RequireAuth>}>
-                <Route index element={<Feed />} />
-                <Route path="nouveau" element={<NewTicket />} />
+                <Route index element={<GroupHome />} />
                 <Route path="t/:tid" element={<TicketPage />} />
-                <Route path="collectif" element={<Collectives />} />
-                <Route path="c/:cid" element={<CollectivePage />} />
-                <Route path="stats" element={<Stats />} />
-                <Route path="analyses" element={<Analyses />} />
-                <Route path="m/:fid" element={<MatchPage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

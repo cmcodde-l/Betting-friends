@@ -1,73 +1,92 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import type { Book } from "../lib/types";
+import { BOOKS } from "../lib/format";
 
-export function Sheet({ title, onClose, children }: { title?: string; onClose: () => void; children: ReactNode }) {
+// Petites icônes au trait (SVG), héritent de la couleur du texte
+const PATHS: Record<string, string> = {
+  back: "M15 5l-7 7 7 7",
+  plus: "M12 5v14M5 12h14",
+  chat: "M4 5h16v11H9l-5 4z",
+  gear: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+  share: "M12 3v12M7 8l5-5 5 5M5 14v6h14v-6",
+  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13",
+  swap: "M7 7h12l-3-3M17 17H5l3 3",
+  check: "M5 12l5 5 9-10",
+  x: "M6 6l12 12M18 6L6 18",
+  search: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
+  send: "M4 12l16-8-6 16-2-6z",
+  more: "M6 12h.01M12 12h.01M18 12h.01",
+  users: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 19c0-3 3-5 6-5s6 2 6 5M16 5a3 3 0 010 6M18 14c2 .5 3 2.5 3 5",
+  pen: "M4 20h4L19 9l-4-4L4 16z",
+  minus: "M5 12h14",
+};
+
+export function Icon({ name, size = 20 }: { name: keyof typeof PATHS | string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === "more" ? 3.2 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={PATHS[name] ?? ""} />
+    </svg>
+  );
+}
+
+export function Sheet({ title, onClose, children, tall }: { title?: string; onClose: () => void; children: ReactNode; tall?: boolean }) {
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
     <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-        <div className="grip" />
-        {title && <h2>{title}</h2>}
-        {children}
+      <div className={`sheet ${tall ? "tall" : ""}`} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="sheet-head">
+          {title && <h2>{title}</h2>}
+          <button className="icon-btn" onClick={onClose} aria-label="Fermer"><Icon name="x" /></button>
+        </div>
+        <div className="sheet-body">{children}</div>
       </div>
     </div>
   );
 }
 
-export function Loading() {
+export function Loading({ inline }: { inline?: boolean }) {
   return (
-    <div className="loading">
+    <div className={inline ? "loading inline" : "loading"} role="status" aria-label="Chargement">
       <div className="spinner" />
     </div>
   );
 }
 
-export function Empty({ icon, title, children }: { icon: string; title: string; children?: ReactNode }) {
+export function Avatar({ emoji, size = 32, title }: { emoji?: string | null; size?: number; title?: string }) {
   return (
-    <div className="empty">
-      <div className="big">{icon}</div>
-      <h3>{title}</h3>
-      {children}
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.55 }} title={title}>
+      {emoji || "⚽"}
+    </span>
+  );
+}
+
+export function BookBadge({ book, size = 22 }: { book: Book; size?: number }) {
+  const b = BOOKS.find((x) => x.key === book)!;
+  return (
+    <span className="book-badge" style={{ background: b.color, width: size, height: size, fontSize: size * 0.55 }} title={b.name} aria-label={b.name}>
+      {b.short}
+    </span>
+  );
+}
+
+export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="segmented" role="tablist">
+      {options.map((o) => (
+        <button key={o.value} role="tab" aria-selected={value === o.value} className={value === o.value ? "on" : ""} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
 
-export function TopBar({ title, sub, back, right }: { title: string; sub?: string; back?: string | boolean; right?: ReactNode }) {
-  return (
-    <header className="topbar">
-      {back && (
-        typeof back === "string" ? (
-          <Link to={back} className="iconbtn" aria-label="Retour">←</Link>
-        ) : (
-          <button className="iconbtn" onClick={() => history.back()} aria-label="Retour">←</button>
-        )
-      )}
-      <h1>
-        {title}
-        {sub && <small>{sub}</small>}
-      </h1>
-      {right}
-    </header>
-  );
-}
-
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button type="button" className={`switch ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />
-  );
-}
-
-export function Avatar({ emoji, small }: { emoji?: string | null; small?: boolean }) {
-  return <div className={`avatar ${small ? "sm" : ""}`}>{emoji || "⚽"}</div>;
+  return <button type="button" className={`switch ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
 }
 
 const ToastCtx = createContext<(msg: string) => void>(() => {});
@@ -87,23 +106,3 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export const useToast = () => useContext(ToastCtx);
-
-export function FormChips({ form }: { form: string | null | undefined }) {
-  if (!form) return <span className="faint">–</span>;
-  return (
-    <span className="form-chips">
-      {form.split("").map((c, i) => (
-        <i key={i} className={c}>{c === "W" ? "V" : c === "D" ? "N" : "D"}</i>
-      ))}
-    </span>
-  );
-}
-
-export function TeamLine({ name, logo }: { name: string; logo?: string | null }) {
-  return (
-    <span className="team">
-      {logo ? <img src={logo} alt="" loading="lazy" /> : null}
-      {name}
-    </span>
-  );
-}

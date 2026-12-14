@@ -1,62 +1,51 @@
-# App-pari — les paris entre potes
+# App-pari — les tickets de foot entre potes
 
-Web app installable (PWA) pour partager ses paris sportifs avec un groupe d'amis :
-on poste son ticket (capture d'écran lue automatiquement ou saisie à la main), le groupe
-réagit et chambre dans un chat par pari, les matchs sont suivis en direct avec des
-notifications, et les stats désignent le meilleur parieur… et le roi du « presque ».
+Web app installable (PWA) pour construire des tickets de foot **à plusieurs** dans un groupe d'amis :
+chacun ajoute des matchs (victoire, nul ou défaite), les modifie, les remplace, choisit sa propre
+mise et voit son gain avec les cotes de **son** bookmaker (Winamax, Betclic ou Unibet). Un chat et
+des réactions par ticket.
 
 ## Fonctionnalités
 
 - **Groupes privés** sur invitation (lien `/rejoindre/CODE` ou code à 8 caractères).
-- **Tickets** : import d'une capture (Winamax, Betclic, Unibet…) lue par Claude, ou saisie manuelle.
-  Les sélections foot sont rapprochées automatiquement des matchs API-Football.
-- **Chat par pari** avec les événements du match postés par un bot (coup d'envoi, buts, rouges,
-  sélections validées/perdues, résultat) et des **sondages** (« cash out ou je laisse courir ? »).
-- **Réactions**, « 👍 je suis / 👎 contre », et **« Je le joue aussi »** (copie du ticket avec sa propre mise).
-- **Tickets collectifs** : propositions avant une heure limite, votes (ou « une chacun »),
-  verrouillage automatique, ticket commun, « coupable » désigné si ça tombe à une sélection.
-- **Notifications push en direct** (4 niveaux : tout / l'essentiel / résultats / aucune).
-- **Stats** : classement du groupe (ROI, réussite, meilleur conseiller), badges, stats perso
-  par type de pari, tranche de cote, sport et bookmaker, mur du « presque ».
-- **Analyses de match** : probabilités et « cote juste », forme, absents, calendrier (rotation),
-  compos officielles, confrontations, idées de paris expliquées et mot de l'analyste (Claude).
-- **Mises privées par défaut** : les potes voient les cotes et le ROI, pas les montants.
+- **Tickets collectifs** : tous les membres du groupe ajoutent, changent (touche 1, N ou 2) ou
+  retirent des matchs ; on glisse un match vers la gauche pour le **remplacer** ou le **retirer**.
+- **Tous les matchs de foot** proposés par Winamax, Betclic et Unibet, avec la cote 1N2
+  (recherche par équipe, championnat ou pays, et filtre par jour).
+- **Mon bookmaker** (réglages) : chacun voit les cotes et le gain de son bookmaker.
+- **Ma mise** par ticket (mise par défaut dans les réglages) et **gain potentiel** calculé ;
+  les mises des potes sont visibles sur le ticket.
+- **Chat**, **réactions** (❤️ 🔥 😂 😬) et **notifications push** (nouveau ticket, messages).
+- Après le coup d'envoi, on marque chaque match **gagné** ou **perdu** (glisser vers la gauche).
 
 ## Architecture
 
 | Partie | Techno | Où |
 |---|---|---|
-| Interface | React + Vite + TypeScript, PWA (service worker, push, partage Android) | `src/` |
+| Interface | React + Vite + TypeScript, PWA (service worker, push) | `src/` |
 | Base de données | Supabase Postgres + RLS + Realtime | `supabase/migrations/` |
 | Fonctions serveur | Supabase Edge Functions (Deno) | `supabase/functions/` |
-| Suivi en direct | `pg_cron` appelle `live-sync` chaque minute | migration `…03_cron_and_grants.sql` |
+| Lecture des cotes | `pg_cron` appelle `odds-sync` chaque minute | migration `…07_simple_collective.sql` |
 
-Fonctions serveur :
+Tables principales : `shared_tickets`, `shared_picks` (match + choix + cotes des 3 bookmakers),
+`shared_stakes` (mise de chacun), `shared_reactions`, `messages` (chat), `odds_events` (catalogue
+des matchs), `odds_sources` (pages à lire chez les bookmakers).
+
+Fonctions serveur utilisées :
 
 - `signup` — création de compte (sans e-mail de confirmation).
-- `extract-ticket` — lecture d'une capture de ticket (Claude) + rapprochement des matchs.
-- `fixtures` — matchs d'une journée (cache dans `public.fixtures`).
-- `match-insights` — fiche de match et suggestions (cache 6 h).
-- `live-sync` — verrouillage des collectifs, scores en direct, règlement des paris, chat, push.
-- `notify` — notifications déclenchées par l'app (nouveau ticket, collectif, sondage, chat).
-- `odds` — prochains matchs et cotes Winamax / Betclic, lus directement sur leurs pages publiques
-  (aucun service payant). Listes mises en cache 20 min, page d'un match 30 min.
-  Fragile : si un des deux sites change sa page, il faut adapter `_shared/bookies.ts`
-  (tests : `npm run test:functions`, extraits réels dans `scripts/fixtures/`).
+- `odds-sync` — lit les cotes 1N2 de tous les matchs de foot, sur les pages publiques des sites
+  (aucun service payant) : Winamax en une page (toutes les 10 min), Betclic et Unibet compétition
+  par compétition (toutes les 30 min, 5 pages par minute). Les matchs des trois sites sont fusionnés
+  (identifiant Sportradar, sinon équipes + heure). Les cotes des tickets sont tenues à jour jusqu'au
+  coup d'envoi. **Fragile** : si un site change ses pages, il faut adapter `_shared/bookies.ts`
+  (tests : `npm run test:functions`, extraits réels dans `scripts/fixtures/`). La lecture
+  automatique de ces sites va probablement contre leurs conditions d'utilisation.
+- `notify` — notifications (nouveau ticket, message du chat).
 - `vapid` — clé publique des notifications push (les clés sont générées et stockées côté serveur).
 
-## Clés à ajouter (secrets des Edge Functions)
-
-Dans Supabase → *Edge Functions* → *Secrets* :
-
-| Secret | À quoi ça sert | Sans la clé |
-|---|---|---|
-| `API_FOOTBALL_KEY` | matchs, scores en direct, absents, prédictions ([api-football.com](https://www.api-football.com)) | saisie et clôture des paris à la main |
-| `ANTHROPIC_API_KEY` | lecture des captures + mot de l'analyste ([console.anthropic.com](https://console.anthropic.com)) | saisie manuelle des tickets |
-| `CLAUDE_MODEL` *(facultatif)* | modèle utilisé (par défaut `claude-haiku-5-5`) | — |
-
-> ⚠️ L'offre gratuite d'API-Football (100 requêtes/jour) ne couvre pas la saison en cours :
-> pour le direct, il faut l'offre Pro (7 500 requêtes/jour).
+Les autres fonctions du dossier (`extract-ticket`, `fixtures`, `match-insights`, `live-sync`)
+servaient à la première version (tickets perso, direct, analyses) et ne sont plus appelées.
 
 ## Développement
 
@@ -64,7 +53,7 @@ Dans Supabase → *Edge Functions* → *Secrets* :
 npm install
 npm run dev              # http://localhost:5173
 npm run build            # build de production dans dist/
-npm run test:functions   # tests du règlement des paris et du rapprochement des équipes
+npm run test:functions   # tests de la lecture des cotes et de la fusion des bookmakers
 ```
 
 Déploiement des fonctions serveur avec la CLI Supabase :
@@ -81,6 +70,18 @@ supabase functions deploy --no-verify-jwt
   *Settings → Pages → Source : GitHub Actions*. Gratuit si le dépôt est public (aucun secret dans le code).
 - **Netlify / Vercel / Cloudflare Pages (plus tard)** : `netlify.toml` est prêt
   (build `npm run build`, dossier `dist`, redirection SPA). Hors GitHub Pages, ne pas définir `BASE_PATH`.
+
+### Mot de passe oublié
+
+Le lien de l'e-mail passe par Supabase, qui ne redirige que vers des adresses autorisées.
+Dans Supabase → *Authentication* → *URL Configuration* :
+
+- **Site URL** : `https://cmcodde-l.github.io/Betting-friends/`
+- **Redirect URLs** : `https://cmcodde-l.github.io/Betting-friends/**`
+
+Sans ce réglage, le lien renvoie vers `http://localhost:3000` (page introuvable). L'envoi d'e-mails
+par défaut de Supabase est limité (quelques e-mails par heure) ; pour un vrai usage, brancher un SMTP
+(*Authentication* → *Emails* → *SMTP Settings*).
 
 ## Jeu responsable
 

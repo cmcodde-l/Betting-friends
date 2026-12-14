@@ -24,25 +24,32 @@ export default function ResetPassword() {
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (error) return setError(errorText(error));
-    toast("Mot de passe changé ✓");
+    toast("Mot de passe changé");
     nav("/", { replace: true });
   }
 
   if (loading) return <Loading />;
 
+  const expired = linkError && /expired|invalid|not found/i.test(linkError);
   return (
-    <div className="app">
-      <div className="hero-login">
-        <div className="logo">Nouveau<br /><em>mot de passe</em></div>
+    <div className="screen auth">
+      <main className="scroll auth-main">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">1N2</span>
+          <h1>Nouveau mot de passe</h1>
+        </div>
         {!session ? (
-          <>
-            <p>{linkError ? `Ce lien ne fonctionne plus (${linkError}).` : "Ce lien a expiré ou a déjà servi."}</p>
-            <p>Redemande un e-mail depuis l'écran de connexion.</p>
-            <Link to="/connexion" className="btn primary block">Retour à la connexion</Link>
-          </>
+          <div className="auth-card">
+            <p>
+              {expired || !linkError
+                ? "Ce lien a expiré ou a déjà servi. Un lien ne marche qu'une fois, dans l'heure qui suit l'e-mail."
+                : `Ce lien ne fonctionne pas (${linkError}).`}
+            </p>
+            <Link to="/connexion" className="btn primary block">Redemander un e-mail</Link>
+          </div>
         ) : (
-          <form onSubmit={submit}>
-            <p>Choisis ton nouveau mot de passe ({session.user.email}).</p>
+          <form onSubmit={submit} className="auth-card">
+            <p className="muted">Choisis ton nouveau mot de passe pour {session.user.email}.</p>
             <label className="field">
               <span>Nouveau mot de passe (8 caractères minimum)</span>
               <input className="input" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -51,11 +58,11 @@ export default function ResetPassword() {
               <span>Confirme-le</span>
               <input className="input" type="password" autoComplete="new-password" minLength={8} required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
             </label>
-            {error && <div className="error">{error}</div>}
-            <button className="btn primary block" disabled={busy}>{busy ? "…" : "Enregistrer"}</button>
+            {error && <p className="error">{error}</p>}
+            <button className="btn primary block big" disabled={busy}>{busy ? "Un instant…" : "Enregistrer"}</button>
           </form>
         )}
-      </div>
+      </main>
     </div>
   );
 }
