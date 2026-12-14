@@ -5,7 +5,8 @@ import { useAuth } from "../lib/auth";
 import { loadTickets, useRealtime } from "../lib/data";
 import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, timeAgo, whenShort } from "../lib/format";
 import type { SharedTicket } from "../lib/types";
-import { Avatar, BookBadge, Icon, Loading, useToast } from "../components/ui";
+import { BookBadge, Icon, Loading, useToast } from "../components/ui";
+import { InstallBanner } from "../components/Install";
 import { useGroup } from "./GroupLayout";
 import { notify } from "../lib/supabase";
 
@@ -15,7 +16,7 @@ export function inviteLink(code: string) {
 
 export async function shareInvite(group: { name: string; invite_code: string }, toast: (m: string) => void) {
   const url = inviteLink(group.invite_code);
-  const text = `Rejoins « ${group.name} » sur App-pari pour faire nos tickets ensemble`;
+  const text = `Rejoins « ${group.name} » sur Coteo pour faire nos tickets ensemble`;
   try {
     if (navigator.share) return await navigator.share({ title: group.name, text, url });
     await navigator.clipboard.writeText(url);
@@ -60,7 +61,9 @@ export default function GroupHome() {
 
   async function create() {
     setBusy(true);
-    const title = `Ticket du ${new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric" })}`;
+    // Nom du ticket : date + créateur, ex. « Lun. 14 déc. – Karim »
+    const date = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short" });
+    const title = `${date.charAt(0).toUpperCase()}${date.slice(1)} – ${profile?.display_name ?? "Moi"}`.slice(0, 60);
     const { data, error } = await supabase.from("shared_tickets").insert({ group_id: group.id, created_by: me, title }).select("id").single();
     setBusy(false);
     if (error) return toast(errorText(error));
@@ -76,9 +79,10 @@ export default function GroupHome() {
           <span className="chev" aria-hidden="true">▾</span>
         </Link>
         <button className="icon-btn" onClick={() => shareInvite(group, toast)} aria-label="Inviter des potes"><Icon name="share" /></button>
-        <Link to="/reglages" className="icon-btn" aria-label="Réglages"><Avatar emoji={profile?.avatar_emoji} size={34} /></Link>
+        <Link to="/reglages" className="icon-btn" aria-label="Réglages"><Icon name="gear" size={22} /></Link>
       </header>
 
+      <InstallBanner />
       {tickets && tickets.length > 0 && (
         <div className="filters" role="tablist" aria-label="Filtrer les tickets">
           {(["all", "open", "locked", "won", "lost"] as const).map((f) => {
@@ -129,7 +133,6 @@ function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: a
   const stake = mine ? Number(mine.stake) : Number(profile?.default_stake ?? 10);
   const players = t.shared_stakes.filter((x) => x.played);
   const done = t.shared_picks.filter((p) => p.result !== "pending").length;
-  const hearts = t.shared_reactions.length;
   const msgs = t.messages?.[0]?.count ?? 0;
   const preview = t.shared_picks.map((p) => `${p.home} – ${p.away}`).join(", ");
   return (
@@ -159,11 +162,12 @@ function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: a
         </div>
         <div className="tc-foot">
           <span className="stackers">
-            {players.slice(0, 5).map((x) => <Avatar key={x.user_id} emoji={who(x.user_id).emoji} size={22} title={who(x.user_id).name} />)}
-            <span className="muted">{players.length ? `joué par ${players.length}` : `${t.shared_picks.length} match${t.shared_picks.length > 1 ? "s" : ""}`}</span>
+            <span className="muted">
+              {t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""}
+              {players.length > 0 && `, joué par ${players.map((x) => who(x.user_id).name).slice(0, 3).join(", ")}${players.length > 3 ? "…" : ""}`}
+            </span>
           </span>
           <span className="counts">
-            {hearts > 0 && <span>❤️ {hearts}</span>}
             {msgs > 0 && <span><Icon name="chat" size={15} /> {msgs}</span>}
             <span className="muted">{timeAgo(t.updated_at)}</span>
           </span>

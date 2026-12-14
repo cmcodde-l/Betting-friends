@@ -12,7 +12,8 @@ export const fmtOdds = (o: number | null | undefined) => (o ? o.toFixed(2).repla
 export const fmtEuros = (n: number | null | undefined, decimals?: number) => {
   if (n === null || n === undefined || !Number.isFinite(n)) return "–";
   const d = decimals ?? (Math.abs(n) >= 1000 || Number.isInteger(n) ? 0 : 2);
-  return n.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }) + " €";
+  // Espace fine insécable remplacée par une espace insécable classique (présente dans la police)
+  return n.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/\u202f/g, "\u00a0") + "\u00a0€";
 };
 
 const PARIS = "Europe/Paris";

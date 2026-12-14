@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
-// BASE_PATH=/App-pari/ pour GitHub Pages ; "/" ailleurs (Netlify, local…)
+// BASE_PATH=/Betting-friends/ pour GitHub Pages ; "/" ailleurs (Netlify, local…)
 const base = process.env.BASE_PATH ?? "/";
 
 export default defineConfig({
@@ -15,10 +15,11 @@ export default defineConfig({
       filename: "sw.ts",
       registerType: "autoUpdate",
       injectRegister: "auto",
-      includeAssets: ["icons/apple-touch-icon.png", "icons/badge-72.png"],
+      includeAssets: ["icons/apple-touch-icon.png", "icons/badge-72.png", "icons/logo.svg"],
       manifest: {
-        name: "App-pari — les paris entre potes",
-        short_name: "App-pari",
+        id: "coteo",
+        name: "Coteo — les tickets de foot entre potes",
+        short_name: "Coteo",
         description: "Vos tickets de foot à plusieurs : chacun ajoute ses matchs, choisit sa mise et voit son gain.",
         lang: "fr",
         start_url: ".",

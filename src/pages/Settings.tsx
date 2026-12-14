@@ -7,6 +7,8 @@ import { currentSubscription, disablePush, enablePush, pushSupport } from "../li
 import { BOOKS, EMOJIS, errorText } from "../lib/format";
 import type { Profile } from "../lib/types";
 import { BookBadge, Icon, Sheet, Switch, useToast } from "../components/ui";
+import { InstallHelp, useInstallAction } from "../components/Install";
+import { Logo } from "../components/Logo";
 
 const LEVELS: { v: Profile["notif_level"]; t: string }[] = [
   { v: "tout", t: "Tout" },
@@ -25,6 +27,7 @@ export default function Settings() {
   const [sheet, setSheet] = useState<"emoji" | "password" | null>(null);
   const support = pushSupport();
   const back = lastGroup() ? `/g/${lastGroup()}` : "/groupes";
+  const install = useInstallAction();
 
   useEffect(() => {
     setName(profile?.display_name ?? "");
@@ -127,6 +130,17 @@ export default function Settings() {
           </p>
         </section>
 
+        {!install.installed && (
+          <section className="set-card install-card">
+            <Logo size={44} />
+            <span className="grow">
+              <b>Installer Coteo</b>
+              <small className="muted">Sur l'écran d'accueil de ton iPhone ou Android, comme une vraie app.</small>
+            </span>
+            <button className="btn small primary" onClick={install.run}>Installer</button>
+          </section>
+        )}
+
         <section className="set-card links">
           <Link to="/groupes"><Icon name="users" /> Mes groupes <span className="muted">Créer, rejoindre, inviter</span></Link>
           <button onClick={() => setSheet("password")}><Icon name="pen" /> Changer mon mot de passe</button>
@@ -149,6 +163,7 @@ export default function Settings() {
         </Sheet>
       )}
       {sheet === "password" && <PasswordSheet onClose={() => setSheet(null)} />}
+      {install.help && <InstallHelp onClose={install.closeHelp} />}
     </div>
   );
 }

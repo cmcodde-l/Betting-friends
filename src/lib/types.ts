@@ -92,3 +92,17 @@ export type Message = {
   body: string;
   created_at: string;
 };
+
+export type Fixture = { id: string; commence_time: string; home_team: string; away_team: string; league: string | null };
+export type Result = { id: string; kickoff: string; home_team: string; away_team: string; ft_home: number; ft_away: number; league: string | null };
+
+// Fiche rédigée par Claude (sans les cotes)
+export type Brief = {
+  home: string;
+  away: string;
+  match: string;
+  pick: Outcome;
+  confidence: "faible" | "moyenne" | "forte";
+  reasons: string[];
+  caution: string;
+};

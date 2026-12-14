@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { supabase } from "./supabase";
-import type { Activity, Book, MatchEvent, SharedTicket } from "./types";
-import type { Fixture } from "./insights";
+import type { Activity, Book, Fixture, MatchEvent, Result, SharedTicket } from "./types";
 import { plain } from "./format";
 
 const TICKET_SELECT = "*, shared_picks(*, shared_pick_votes(*)), shared_stakes(*), shared_reactions(*), messages(count)";
@@ -69,24 +68,37 @@ export async function loadActivity(ticketId: string): Promise<Activity[]> {
 }
 
 // Fiche d'un match du catalogue + calendrier des deux équipes autour de la date
-export async function loadMatchInfo(eventId: string): Promise<{ event: MatchEvent | null; fixtures: Fixture[] }> {
+export async function loadMatchInfo(p: { event_id: string; home: string; away: string; kickoff: string }): Promise<{
+  event: MatchEvent | null;
+  fixtures: Fixture[];
+  results: Result[];
+}> {
   const { data: ev } = await supabase
     .from("odds_events")
     .select("id, league, country, commence_time, home_team, away_team, odds, home_form, away_form, home_rank, away_rank, status, score, minute")
-    .eq("id", eventId)
+    .eq("id", p.event_id)
     .maybeSingle();
-  if (!ev) return { event: null, fixtures: [] };
-  const t = Date.parse(ev.commence_time);
-  const teams = [ev.home_team, ev.away_team].map((n: string) => `"${n.replace(/"/g, "")}"`).join(",");
-  const { data: fx } = await supabase
-    .from("odds_events")
-    .select("id, commence_time, home_team, away_team, league")
-    .or(`home_team.in.(${teams}),away_team.in.(${teams})`)
-    .gte("commence_time", new Date(t - 5 * 86400000).toISOString())
-    .lte("commence_time", new Date(t + 10 * 86400000).toISOString())
-    .order("commence_time")
-    .limit(20);
-  return { event: ev as MatchEvent, fixtures: (fx ?? []) as Fixture[] };
+  const home = ev?.home_team ?? p.home, away = ev?.away_team ?? p.away;
+  const t = Date.parse(ev?.commence_time ?? p.kickoff);
+  const teams = [home, away].map((n: string) => `"${n.replace(/"/g, "")}"`).join(",");
+  const [{ data: fx }, { data: rs }] = await Promise.all([
+    supabase
+      .from("odds_events")
+      .select("id, commence_time, home_team, away_team, league")
+      .or(`home_team.in.(${teams}),away_team.in.(${teams})`)
+      .gt("commence_time", new Date().toISOString())
+      .lte("commence_time", new Date(t + 15 * 86400000).toISOString())
+      .order("commence_time")
+      .limit(20),
+    supabase
+      .from("match_results")
+      .select("id, kickoff, home_team, away_team, ft_home, ft_away, league")
+      .or(`home_team.in.(${teams}),away_team.in.(${teams})`)
+      .lt("kickoff", new Date(t).toISOString())
+      .order("kickoff", { ascending: false })
+      .limit(10),
+  ]);
+  return { event: (ev as MatchEvent) ?? null, fixtures: (fx ?? []) as Fixture[], results: (rs ?? []) as Result[] };
 }
 
 // Abonnement temps réel : rappelle `onChange` (regroupé) quand une table bouge

@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { pendingInvite } from "../lib/data";
 import { errorText } from "../lib/format";
 import { Segmented } from "../components/ui";
+import { Logo } from "../components/Logo";
 
 export default function Login() {
   const { session } = useAuth();
@@ -58,8 +59,8 @@ export default function Login() {
     <div className="screen auth">
       <main className="scroll auth-main">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">1N2</span>
-          <h1>App-pari</h1>
+          <Logo size={64} />
+          <h1>Coteo</h1>
           <p>Vos tickets de foot, à plusieurs. Chacun ajoute ses matchs, choisit sa mise et voit son gain.</p>
         </div>
         {invite && <p className="note">Tu as été invité dans un groupe : crée ton compte pour le rejoindre.</p>}

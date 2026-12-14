@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { linkError, useAuth } from "../lib/auth";
 import { errorText } from "../lib/format";
 import { Loading, useToast } from "../components/ui";
+import { Logo } from "../components/Logo";
 
 // Page ouverte depuis le lien « mot de passe oublié » reçu par e-mail
 export default function ResetPassword() {
@@ -35,7 +36,7 @@ export default function ResetPassword() {
     <div className="screen auth">
       <main className="scroll auth-main">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">1N2</span>
+          <Logo size={64} />
           <h1>Nouveau mot de passe</h1>
         </div>
         {!session ? (

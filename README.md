@@ -1,4 +1,4 @@
-# App-pari — les tickets de foot entre potes
+# Coteo — les tickets de foot entre potes
 
 Web app installable (PWA) pour construire des tickets de foot **à plusieurs** dans un groupe d'amis :
 chacun ajoute des matchs (victoire, nul ou défaite), les modifie, les remplace, choisit sa propre
@@ -15,13 +15,15 @@ des réactions par ticket.
 - **Mon bookmaker** (réglages) : chacun voit les cotes et le gain de son bookmaker.
 - **Ma mise** par ticket (mise par défaut dans les réglages) et **gain potentiel** calculé ;
   les mises des potes sont visibles sur le ticket.
-- **Chat**, **réactions** (❤️ 🔥 😂 😬) et **notifications push** (nouveau ticket, messages).
+- **Chat** et **notifications push** (nouveau ticket, messages).
+- **Installable** sur iPhone et Android (bouton « Installer » dans l'app et dans les réglages).
 - **👍 / 👎 sur chaque match**, auteur et dernière modification affichés, **journal d'activité**
   (« Paul a ajouté… », « Thom a changé… », « Thom a retiré… »).
 - **Verrouillage** automatique 5 min avant le premier coup d'envoi (vérifié aussi côté serveur).
 - **Qui a joué** : chacun indique s'il a joué le ticket ; gain de chacun avec la cote de son bookmaker.
-- **Fiche match** (touche un match) : chances selon les cotes, cotes des 3 bookmakers, forme
-  (5 derniers matchs), classement, prochains matchs des deux équipes et points à retenir.
+- **Fiche match** (touche un match) : l'avis de Claude, sans les cotes (les deux équipes, le match,
+  une recommandation 1/N/2 avec son niveau de confiance et le point de vigilance), puis la forme
+  (5 derniers matchs), le classement, les derniers résultats et les prochains matchs des deux équipes.
 - **Direct et résultats automatiques** : score en direct et règlement à 90 minutes à partir de la page
   foot de Winamax (relue toutes les 5 min) ; règlement manuel possible (glisser vers la gauche) pour
   un match absent chez Winamax.
@@ -52,6 +54,10 @@ Fonctions serveur utilisées :
   (tests : `npm run test:functions`, extraits réels dans `scripts/fixtures/`). La lecture
   automatique de ces sites va probablement contre leurs conditions d'utilisation.
 - `notify` — notifications (nouveau ticket, message du chat).
+- `match-brief` — fiche d'un match rédigée par Claude (modèle `claude-haiku-5-5` par défaut, ou
+  `CLAUDE_BRIEF_MODEL`), mise en cache par match pour tout le monde. Nécessite le secret
+  `ANTHROPIC_API_KEY` (clé à créer sur console.anthropic.com) ; sans clé, la fiche affiche seulement
+  les données.
 - `vapid` — clé publique des notifications push (les clés sont générées et stockées côté serveur).
 
 Les autres fonctions du dossier (`extract-ticket`, `fixtures`, `match-insights`, `live-sync`)

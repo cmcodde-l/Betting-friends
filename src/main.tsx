@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/archivo/wdth.css";
 import App from "./App";
+import { captureInstallPrompt } from "./lib/install";
 import "./styles.css";
 
 // Hauteur réellement visible (clavier mobile compris) : les écrans s'y adaptent
@@ -11,6 +12,8 @@ if (vv) {
   vv.addEventListener("resize", set);
   set();
 }
+
+captureInstallPrompt();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -4,7 +4,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { loadActivity, loadTicket, seenSwipeHint, useRealtime } from "../lib/data";
 import {
-  BOOKS, bookName, errorText, fmtEuros, fmtOdds, oddOf, OUTCOMES, outcomeShort, pickLabel, REACTIONS, STATUS_LABEL, started,
+  BOOKS, bookName, errorText, fmtEuros, fmtOdds, oddOf, OUTCOMES, outcomeShort, pickLabel, STATUS_LABEL, started,
   ticketSummary, timeAgo, totalOdds, whenShort,
 } from "../lib/format";
 import type { Activity, Book, MatchEvent, Outcome, SharedTicket, TicketPick } from "../lib/types";
@@ -60,8 +60,6 @@ export default function TicketPage() {
     { table: "shared_picks", filter: `ticket_id=eq.${tid}` },
     { table: "shared_picks", event: "DELETE" },
     { table: "shared_stakes", filter: `ticket_id=eq.${tid}` },
-    { table: "shared_reactions", filter: `ticket_id=eq.${tid}` },
-    { table: "shared_reactions", event: "DELETE" },
     { table: "shared_pick_votes" },
   ], (payload) => {
     const pickId = payload?.new?.pick_id ?? payload?.old?.pick_id;
@@ -165,23 +163,6 @@ export default function TicketPage() {
     }
   }
 
-  async function toggleReaction(emoji: string) {
-    const has = t!.shared_reactions.some((r) => r.user_id === me && r.emoji === emoji);
-    setT((cur) => cur && {
-      ...cur,
-      shared_reactions: has
-        ? cur.shared_reactions.filter((r) => !(r.user_id === me && r.emoji === emoji))
-        : [...cur.shared_reactions, { ticket_id: cur.id, user_id: me, emoji }],
-    });
-    const { error } = has
-      ? await supabase.from("shared_reactions").delete().match({ ticket_id: t!.id, user_id: me, emoji })
-      : await supabase.from("shared_reactions").insert({ ticket_id: t!.id, user_id: me, emoji });
-    if (error) {
-      toast(errorText(error));
-      load();
-    }
-  }
-
   async function setBook(b: Book) {
     const { error } = await supabase.from("profiles").update({ bookmaker: b }).eq("id", me);
     if (error) return toast(errorText(error));
@@ -207,19 +188,27 @@ export default function TicketPage() {
       </header>
 
       <section className={`slip st-${summary.status} ${tab === "chat" ? "compact" : ""}`} aria-label="Résumé du ticket">
-        <div className="slip-figures">
+        <div className="slip-top">
           <button className="slip-fig odds" onClick={() => setSheet("book")} aria-label={`Cote totale chez ${bookName(book)}, changer de bookmaker`}>
-            <small><BookBadge book={book} size={16} /> Cote</small>
-            <b>{fmtOdds(summary.total)}</b>
+            <small><BookBadge book={book} size={16} /> Cote {bookName(book)}</small>
+            <Big text={fmtOdds(summary.total)} />
           </button>
-          <div className="slip-fig stake">
+          <div className="slip-fig gain">
+            <small>{gainLabel}</small>
+            <Big text={summary.total ? fmtEuros(stake * summary.total, 2) : "–"} />
+          </div>
+        </div>
+        <div className="slip-mid">
+          <div className="stake-wrap">
             <small>Ma mise{!mine && " (par défaut)"}</small>
             <StakeStepper key={t.id} value={stake} onChange={(v) => saveStake({ stake: v })} />
           </div>
-          <div className="slip-fig gain">
-            <small>{gainLabel}</small>
-            <b>{summary.total ? fmtEuros(stake * summary.total, 2) : "–"}</b>
-          </div>
+          <button className={`played ${mine?.played ? "on" : ""}`} onClick={() => saveStake({ played: !mine?.played })} aria-pressed={!!mine?.played}>
+            <Icon name={mine?.played ? "check" : "plus"} size={15} /> {mine?.played ? "Joué" : "J'ai joué"}
+          </button>
+          <button className="players-btn" onClick={() => setSheet("players")} aria-label="Qui a joué le ticket">
+            <b>{players.length}/{members.length}</b> ont joué <Icon name="chev" size={14} />
+          </button>
         </div>
         <p className="slip-note">
           {summary.status === "open" && summary.lockAt
@@ -230,31 +219,6 @@ export default function TicketPage() {
               : null}
           {summary.missing > 0 && ` ${summary.missing} match${summary.missing > 1 ? "s" : ""} sans cote chez ${bookName(book)}.`}
         </p>
-        <div className="slip-social">
-          <button className={`played ${mine?.played ? "on" : ""}`} onClick={() => saveStake({ played: !mine?.played })} aria-pressed={!!mine?.played}>
-            <Icon name={mine?.played ? "check" : "plus"} size={15} /> {mine?.played ? "Joué" : "J'ai joué"}
-          </button>
-          <button className="players-btn" onClick={() => setSheet("players")} aria-label="Qui a joué le ticket">
-            <span className="stack">
-              {members.slice(0, 5).map((m) => {
-                const s = t.shared_stakes.find((x) => x.user_id === m.id);
-                return <span key={m.id} className={`pl ${s?.played ? "yes" : s?.played === false ? "no" : ""}`}><Avatar emoji={m.avatar_emoji} size={22} /></span>;
-              })}
-            </span>
-            <small>{players.length}/{members.length}</small>
-          </button>
-          <div className="reactions">
-            {REACTIONS.map((e) => {
-              const n = t.shared_reactions.filter((r) => r.emoji === e).length;
-              const on = t.shared_reactions.some((r) => r.emoji === e && r.user_id === me);
-              return (
-                <button key={e} className={`react ${on ? "on" : ""}`} onClick={() => toggleReaction(e)} aria-pressed={on} aria-label={`Réagir ${e}`}>
-                  {e}{n > 0 && <span>{n}</span>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </section>
 
       <div className="tabs-wrap">
@@ -332,7 +296,15 @@ export default function TicketPage() {
           onClose={() => setPicker(null)}
         />
       )}
-      {info && <MatchInfo pick={info} book={book} onClose={() => setInfo(null)} />}
+      {info && (
+        <MatchInfo
+          pick={info}
+          locked={locked}
+          onReplace={() => setPicker({ replace: info })}
+          onRemove={() => removePick(info)}
+          onClose={() => setInfo(null)}
+        />
+      )}
 
       {sheet === "players" && <PlayersSheet t={t} members={members} me={me} onClose={() => setSheet(null)} onPlayed={(v) => saveStake({ played: v })} />}
       {sheet === "menu" && (
@@ -391,6 +363,12 @@ export default function TicketPage() {
       )}
     </div>
   );
+}
+
+// Gros chiffre qui rétrécit quand il s'allonge (pas de chevauchement)
+function Big({ text }: { text: string }) {
+  const n = text.length;
+  return <b style={{ fontSize: n <= 7 ? 32 : n <= 9 ? 28 : n <= 12 ? 24 : 20 }}>{text}</b>;
 }
 
 function pickState(p: TicketPick): { text: string; cls: string } {
@@ -475,11 +453,11 @@ function PickRow({ p, book, me, who, edit, locked, open, onOpenChange, onChange,
         </div>
         <div className="pr-foot">
           <span className="pr-by">
-            {editText ? <>{editor!.emoji} {editText}</> : <>{by.emoji} {by.name} : {pickLabel(p)}</>}
+            {editText ?? `${by.name} : ${pickLabel(p)}`}
           </span>
           <span className="votes">
-            <button className={myVote === 1 ? "on" : ""} onClick={() => onVote(1)} aria-pressed={myVote === 1} aria-label="J'aime ce choix">👍{up > 0 && <b>{up}</b>}</button>
-            <button className={myVote === -1 ? "on" : ""} onClick={() => onVote(-1)} aria-pressed={myVote === -1} aria-label="Je n'aime pas ce choix">👎{down > 0 && <b>{down}</b>}</button>
+            <button className={myVote === 1 ? "on" : ""} onClick={() => onVote(1)} aria-pressed={myVote === 1} aria-label="J'aime ce choix"><Icon name="up" size={14} />{up > 0 && <b>{up}</b>}</button>
+            <button className={myVote === -1 ? "on down" : ""} onClick={() => onVote(-1)} aria-pressed={myVote === -1} aria-label="Je n'aime pas ce choix"><Icon name="down" size={14} />{down > 0 && <b>{down}</b>}</button>
           </span>
         </div>
       </div>
@@ -507,10 +485,12 @@ function ActivityList({ items, who }: { items: Activity[]; who: Who }) {
       <h3>Activité</h3>
       <ol>
         {shown.map((a) => {
-          const w = a.actor ? who(a.actor) : { name: "Résultat", emoji: "🏁" };
+          const w = a.actor ? who(a.actor) : { name: "Résultat" };
+          const tone = a.kind === "result" ? (a.detail.result === "won" ? "won" : "lost") : a.kind;
+          const icon = a.kind === "add" ? "plus" : a.kind === "change" ? "pen" : a.kind === "replace" ? "swap" : a.kind === "remove" ? "trash" : a.detail.result === "won" ? "check" : "x";
           return (
             <li key={a.id} className={`act ${a.kind}`}>
-              <span className="act-emoji">{w.emoji}</span>
+              <span className={`act-ico ${tone}`}><Icon name={icon} size={14} /></span>
               <span className="act-text">{activityText(a, w.name)}</span>
               <time>{timeAgo(a.created_at)}</time>
             </li>

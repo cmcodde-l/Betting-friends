@@ -5,11 +5,11 @@ import { useAuth } from "../lib/auth";
 import { errorText } from "../lib/format";
 import { lastGroup } from "../lib/data";
 import type { Group } from "../lib/types";
-import { Avatar, Icon, Loading, Segmented, useToast } from "../components/ui";
+import { Icon, Loading, Segmented, useToast } from "../components/ui";
 import { shareInvite } from "./GroupHome";
 
 export default function Groups() {
-  const { session, profile } = useAuth();
+  const { session } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
   const [params] = useSearchParams();
@@ -48,7 +48,7 @@ export default function Groups() {
       <header className="bar">
         {current ? <Link to={`/g/${current}`} className="icon-btn" aria-label="Retour"><Icon name="back" /></Link> : <span className="icon-btn" />}
         <h1 className="bar-h1">Mes groupes</h1>
-        <Link to="/reglages" className="icon-btn" aria-label="Réglages"><Avatar emoji={profile?.avatar_emoji} size={34} /></Link>
+        <Link to="/reglages" className="icon-btn" aria-label="Réglages"><Icon name="gear" size={22} /></Link>
       </header>
       <main className="scroll pad">
         {groups === null ? (

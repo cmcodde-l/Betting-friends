@@ -5,7 +5,7 @@ import { NavigationRoute, registerRoute } from "workbox-routing";
 
 declare let self: ServiceWorkerGlobalScope;
 
-// Adresse absolue d'un chemin de l'app (gère un sous-dossier comme /App-pari/)
+// Adresse absolue d'un chemin de l'app (gère un sous-dossier comme /Betting-friends/)
 const inApp = (path: string) => new URL(path.replace(/^\//, ""), self.registration.scope).href;
 
 cleanupOutdatedCaches();
@@ -20,7 +20,7 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data?.json() ?? {};
   } catch {
-    data = { title: "App-pari", body: event.data?.text() ?? "" };
+    data = { title: "Coteo", body: event.data?.text() ?? "" };
   }
   const options: NotificationOptions & { renotify?: boolean } = {
     body: data.body ?? "",
@@ -30,7 +30,7 @@ self.addEventListener("push", (event) => {
     renotify: !!data.tag,
     data: { url: data.url ?? "/" },
   };
-  event.waitUntil(self.registration.showNotification(data.title ?? "App-pari", options));
+  event.waitUntil(self.registration.showNotification(data.title ?? "Coteo", options));
 });
 
 self.addEventListener("notificationclick", (event) => {
