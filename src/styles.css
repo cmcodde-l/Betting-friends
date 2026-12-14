@@ -828,7 +828,7 @@ html:has(.screen.auth) #root { height: auto; }
 .sheet-backdrop.top { align-items: flex-start; height: var(--vvh, 100dvh); bottom: auto; }
 .sheet-backdrop.top .sheet { margin-top: calc(10px + env(safe-area-inset-top)); border-radius: 20px; max-width: 520px; width: calc(100% - 20px); max-height: calc(var(--vvh, 100dvh) - 30px); }
 .pick-row.has-rm { grid-template-areas: "info rm" "info odds" "foot foot"; row-gap: 4px; }
-.pick-row.has-rm > .pr-rm { grid-area: rm; justify-self: end; margin: -3px -3px -4px 0; }
+.pick-row.has-rm > .pr-rm { grid-area: rm; justify-self: end; margin: -2px -2px 8px 0; }
 .pick-row.has-rm > .pr-info { padding-right: 4px; }
-.pr-rm { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 14px; background: var(--paper-2); color: var(--ink-2); }
+.pr-rm { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 14px; background: var(--paper-2); color: var(--ink-2); }
 .pr-rm:active { background: var(--loss); color: #fff; }
