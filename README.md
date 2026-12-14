@@ -1,4 +1,4 @@
-# Coteo — les tickets de foot entre potes
+# Betsy — les tickets de foot entre potes
 
 Web app installable (PWA) pour construire des tickets de foot **à plusieurs** dans un groupe d'amis :
 chacun ajoute des matchs (victoire, nul ou défaite), les modifie, les remplace, choisit sa propre

@@ -4,18 +4,20 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { loadActivity, loadTicket, seenSwipeHint, useRealtime } from "../lib/data";
 import {
-  BOOKS, bookName, errorText, fmtEuros, fmtOdds, oddOf, OUTCOMES, outcomeShort, pickLabel, STATUS_LABEL, started,
+  BOOKS, bookName, errorText, fmtEuros, fmtOdds, oddOf, OUTCOMES, outcomeShort, parseScore, pickLabel, pickOutlook, STATUS_LABEL, started,
   ticketSummary, timeAgo, totalOdds, whenShort,
 } from "../lib/format";
+import { type BriefEntry, useBriefs } from "../lib/briefs";
 import type { Activity, Book, MatchEvent, Outcome, SharedTicket, TicketPick } from "../lib/types";
 import { Avatar, BookBadge, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
 import { type SwipeAction, SwipeRow } from "../components/SwipeRow";
 import { MatchPicker } from "../components/MatchPicker";
 import { MatchInfo } from "../components/MatchInfo";
+import { isLive, LiveBoard } from "../components/LiveBoard";
 import { Chat } from "../components/Chat";
 import { useGroup } from "./GroupLayout";
 
-type Who = (id: string | null | undefined) => { name: string; emoji: string; book: Book };
+type Who = (id: string | null | undefined) => { name: string; emoji: string; color: string | null; book: Book };
 
 export default function TicketPage() {
   const { tid } = useParams();
@@ -36,6 +38,7 @@ export default function TicketPage() {
   const [sheet, setSheet] = useState<"menu" | "rename" | "delete" | "book" | "players" | null>(null);
   const [chatCount, setChatCount] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
+  const briefs = useBriefs(t?.shared_picks ?? []);
 
   const load = useCallback(() => {
     loadTicket(tid!).then(setT).catch((e) => toast(errorText(e)));
@@ -84,6 +87,17 @@ export default function TicketPage() {
   const picks = t.shared_picks;
   const summary = ticketSummary(picks, book, now);
   const locked = summary.status !== "open" && summary.status !== "empty";
+  const owner = who(t.created_by);
+  const canEdit = t.mode !== "closed" || t.created_by === me; // ticket fermé : seul le créateur choisit les matchs
+  const liveCount = picks.filter(isLive).length;
+  // Ticket verrouillé : en direct d'abord, puis à venir, puis terminés
+  // (les matchs en direct sont déjà dans le suivi en haut)
+  const shownPicks = locked
+    ? picks.filter((p) => !isLive(p)).sort((a, b) => {
+        const r = (p: TicketPick) => (isLive(p) ? 0 : p.result === "pending" ? 1 : 2);
+        return r(a) - r(b) || Date.parse(a.kickoff) - Date.parse(b.kickoff);
+      })
+    : picks;
   const mine = t.shared_stakes.find((s) => s.user_id === me);
   const canDelete = t.created_by === me || members.some((m) => m.id === me && m.role === "admin");
   const players = t.shared_stakes.filter((s) => s.played);
@@ -116,7 +130,7 @@ export default function TicketPage() {
   }
 
   async function changePick(p: TicketPick, o: Outcome) {
-    if (p.pick === o || locked) return;
+    if (p.pick === o || locked || !canEdit) return;
     setT((cur) => cur && { ...cur, shared_picks: cur.shared_picks.map((x) => (x.id === p.id ? { ...x, pick: o } : x)) });
     const { error } = await supabase.from("shared_picks").update({ pick: o }).eq("id", p.id);
     if (error) toast(errorText(error));
@@ -171,6 +185,15 @@ export default function TicketPage() {
     toast(`Cotes ${bookName(b)} affichées`);
   }
 
+  async function setMode(mode: "open" | "closed") {
+    setT((cur) => cur && { ...cur, mode });
+    setSheet(null);
+    const { error } = await supabase.from("shared_tickets").update({ mode }).eq("id", t!.id);
+    if (error) toast(errorText(error));
+    else toast(mode === "closed" ? "Ticket fermé : toi seul choisis les matchs" : "Ticket participatif : tout le monde peut modifier les matchs");
+    load();
+  }
+
   const stake = mine ? Number(mine.stake) : Number(profile?.default_stake ?? 10);
   const gainLabel = summary.status === "won" ? "Gagné" : summary.status === "lost" ? "Perdu" : "Gain potentiel";
   const showHint = picks.length > 0 && !locked && !seenSwipeHint();
@@ -180,9 +203,12 @@ export default function TicketPage() {
     <div className="screen ticket-screen">
       <header className="bar">
         <Link to={`/g/${group.id}`} className="icon-btn" aria-label="Retour aux tickets"><Icon name="back" /></Link>
-        <button className="bar-h1 as-btn" onClick={() => setSheet("rename")} aria-label="Renommer le ticket">
+        <button className="bar-h1 as-btn" onClick={() => canEdit && setSheet("rename")} aria-label={canEdit ? "Renommer le ticket" : t.title}>
           <span className="ellipsis">{t.title}</span>
-          <span className={`pill s-${summary.status}`}>{summary.status === "locked" && <Icon name="lock" size={12} />}{STATUS_LABEL[summary.status]}</span>
+          <span className={`pill s-${liveCount > 0 ? "live" : summary.status}`}>
+            {liveCount > 0 ? <span className="live-dot" /> : summary.status === "locked" && <Icon name="lock" size={12} />}
+            {liveCount > 0 ? "En direct" : STATUS_LABEL[summary.status]}
+          </span>
         </button>
         <button className="icon-btn" onClick={() => setSheet("menu")} aria-label="Plus d'actions"><Icon name="more" /></button>
       </header>
@@ -211,11 +237,15 @@ export default function TicketPage() {
           </button>
         </div>
         <p className="slip-note">
+          <span className={`mode-chip ${t.mode}`}>
+            <Icon name={t.mode === "closed" ? "lock" : "users"} size={12} />
+            {t.mode === "closed" ? (t.created_by === me ? "Fermé : toi seul choisis" : `Fermé : ${owner.name} choisit`) : "Participatif"}
+          </span>
           {summary.status === "open" && summary.lockAt
             ? <>Se verrouille {whenShort(new Date(summary.lockAt).toISOString()).toLowerCase()}, 5 min avant le 1er match.</>
             : summary.status === "locked"
-              ? <><Icon name="lock" size={12} /> Verrouillé : les matchs ne peuvent plus changer.</>
-              : summary.status === "empty" ? "Ajoute des matchs : le ticket se verrouille 5 min avant le premier."
+              ? <><Icon name="lock" size={12} /> Verrouillé.</>
+              : summary.status === "empty" ? (canEdit ? "Ajoute des matchs : le ticket se verrouille 5 min avant le premier." : `${owner.name} n'a pas encore ajouté de match.`)
               : null}
           {summary.missing > 0 && ` ${summary.missing} match${summary.missing > 1 ? "s" : ""} sans cote chez ${bookName(book)}.`}
         </p>
@@ -235,13 +265,15 @@ export default function TicketPage() {
       {tab === "picks" ? (
         <>
           <main className="scroll picks-scroll">
+            {locked && <LiveBoard picks={picks} book={book} onOpen={setInfo} />}
+            {locked && shownPicks.length > 0 && liveCount > 0 && <h3 className="list-h">Les autres matchs</h3>}
             {picks.length === 0 ? (
               <div className="empty small">
-                <p>Ce ticket est vide. Ajoute des matchs : tes potes pourront les changer ou en ajouter.</p>
+                <p>{canEdit ? (t.mode === "closed" ? "Ce ticket est vide. Ajoute des matchs : les autres pourront voter, miser et en discuter." : "Ce ticket est vide. Ajoute des matchs : tes potes pourront les changer ou en ajouter.") : `Ce ticket est vide. ${owner.name} choisit les matchs.`}</p>
               </div>
             ) : (
               <ul className="pick-list">
-                {picks.map((p) => (
+                {shownPicks.map((p) => (
                   <li key={p.id}>
                     <PickRow
                       p={p}
@@ -250,6 +282,8 @@ export default function TicketPage() {
                       who={who}
                       edit={lastEdit(p)}
                       locked={locked}
+                      canEdit={canEdit}
+                      brief={briefs.get(p.event_id)}
                       open={openRow === p.id}
                       onOpenChange={(o) => setOpenRow(o ? p.id : null)}
                       onChange={(o) => changePick(p, o)}
@@ -263,9 +297,9 @@ export default function TicketPage() {
                 ))}
               </ul>
             )}
-            {showHint && (
+            {showHint && canEdit && (
               <p className="hint" onClick={() => seenSwipeHint(true)}>
-                Touche un match pour ses infos, 1, N ou 2 pour changer le choix. Glisse-le vers la gauche pour le remplacer ou le retirer.
+                Touche un match pour son analyse, 1, N ou 2 pour changer le choix. Glisse-le vers la gauche pour le remplacer ou le retirer.
               </p>
             )}
             <ActivityList items={activity} who={who} />
@@ -273,13 +307,15 @@ export default function TicketPage() {
           <footer className="dock">
             {locked ? (
               <p className={`dock-state s-${summary.status}`}>
-                {summary.status === "won" ? "Ticket gagné 🎉" : summary.status === "lost" ? "Ticket perdu" : "Ticket verrouillé : place au match !"}
+                {summary.status === "won" ? "Ticket gagné 🎉" : summary.status === "lost" ? "Ticket perdu" : liveCount > 0 ? `${liveCount} match${liveCount > 1 ? "s" : ""} en direct` : "Ticket verrouillé : place au match !"}
                 {players.length > 0 && <small> Joué par {players.length} pote{players.length > 1 ? "s" : ""}</small>}
               </p>
-            ) : (
+            ) : canEdit ? (
               <button className="btn primary block big" onClick={() => setPicker({})}>
                 <Icon name="plus" /> Ajouter un match
               </button>
+            ) : (
+              <p className="dock-state"><span><Icon name="lock" size={14} /> Ticket fermé</span><small>{owner.name} choisit les matchs. Toi, tu votes, tu mises et tu discutes.</small></p>
             )}
           </footer>
         </>
@@ -287,7 +323,7 @@ export default function TicketPage() {
         <Chat ticketId={t.id} me={me} who={who} onCount={setChatCount} />
       )}
 
-      {picker && !locked && (
+      {picker && !locked && canEdit && (
         <MatchPicker
           book={book}
           chosen={chosen}
@@ -298,10 +334,11 @@ export default function TicketPage() {
       )}
       {info && (
         <MatchInfo
-          pick={info}
+          match={{ event_id: info.event_id, home: info.home, away: info.away, league: info.league, country: info.country, kickoff: info.kickoff, status: info.status, score: info.score, minute: info.minute }}
+          current={info.pick}
           locked={locked}
-          onReplace={() => setPicker({ replace: info })}
-          onRemove={() => removePick(info)}
+          onReplace={canEdit ? () => setPicker({ replace: info }) : undefined}
+          onRemove={canEdit ? () => removePick(info) : undefined}
           onClose={() => setInfo(null)}
         />
       )}
@@ -310,7 +347,12 @@ export default function TicketPage() {
       {sheet === "menu" && (
         <Sheet title="Ticket" onClose={() => setSheet(null)}>
           <div className="menu">
-            <button onClick={() => setSheet("rename")}><Icon name="pen" /> Renommer</button>
+            {canEdit && <button onClick={() => setSheet("rename")}><Icon name="pen" /> Renommer</button>}
+            {t.created_by === me && !locked && (
+              t.mode === "closed"
+                ? <button onClick={() => setMode("open")}><Icon name="users" /> Passer en participatif <span className="muted">tout le monde modifie</span></button>
+                : <button onClick={() => setMode("closed")}><Icon name="lock" /> Fermer le ticket <span className="muted">toi seul modifies</span></button>
+            )}
             <button onClick={async () => {
               const url = `${location.origin}${import.meta.env.BASE_URL}g/${group.id}/t/${t.id}`;
               try {
@@ -381,13 +423,15 @@ function pickState(p: TicketPick): { text: string; cls: string } {
   return { text: whenShort(p.kickoff), cls: "" };
 }
 
-function PickRow({ p, book, me, who, edit, locked, open, onOpenChange, onChange, onReplace, onRemove, onResult, onVote, onInfo }: {
+function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenChange, onChange, onReplace, onRemove, onResult, onVote, onInfo }: {
   p: TicketPick;
   book: Book;
   me: string;
   who: Who;
   edit?: Activity;
   locked: boolean;
+  canEdit: boolean;
+  brief?: BriefEntry;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   onChange: (o: Outcome) => void;
@@ -399,11 +443,15 @@ function PickRow({ p, book, me, who, edit, locked, open, onOpenChange, onChange,
 }) {
   const st = pickState(p);
   const begun = started(p.kickoff);
+  const outlook = pickOutlook(p);
+  const sc = p.status === "live" || p.status === "ended" || p.result !== "pending" ? parseScore(p.score) : null;
   const actions: SwipeAction[] = !locked
-    ? [
-        { label: "Remplacer", icon: "swap", tone: "ink", onClick: onReplace },
-        { label: "Retirer", icon: "trash", tone: "danger", onClick: onRemove },
-      ]
+    ? canEdit
+      ? [
+          { label: "Remplacer", icon: "swap", tone: "ink", onClick: onReplace },
+          { label: "Retirer", icon: "trash", tone: "danger", onClick: onRemove },
+        ]
+      : []
     : begun && p.result === "pending"
       ? [
           { label: "Gagné", icon: "check", tone: "win", onClick: () => onResult("won") },
@@ -425,15 +473,21 @@ function PickRow({ p, book, me, who, edit, locked, open, onOpenChange, onChange,
 
   return (
     <SwipeRow actions={actions} open={open} onOpenChange={onOpenChange}>
-      <div className={`pick-row res-${p.result} ${st.cls === "live" ? "live" : ""}`}>
+      <div className={`pick-row res-${p.result} ${st.cls === "live" ? "live" : ""} ${outlook ? `out-${outlook}` : ""}`}>
         <button className="pr-info" onClick={onInfo} aria-label={`Infos sur ${p.home} – ${p.away}`}>
           <span className="pr-meta">
             <span className={`pr-when ${st.cls}`}>{st.text}</span>
             {p.league && <span className="pr-league">{p.league}</span>}
+            {brief?.state === "loading" && <span className="brief-chip wait" aria-label="Analyse en cours"><Icon name="spark" size={12} /></span>}
+            {brief?.state === "ok" && (
+              <span className={`brief-chip ${brief.brief.pick === p.pick ? "same" : "diff"}`} title={brief.brief.pick === p.pick ? "L'analyse Betsy est du même avis" : "L'analyse Betsy préfère un autre choix"}>
+                <Icon name="spark" size={12} /> {outcomeShort(brief.brief.pick)}
+              </span>
+            )}
           </span>
           <span className="pr-teams">
-            <span className={p.pick === "1" ? "chosen" : ""}>{p.home}</span>
-            <span className={p.pick === "2" ? "chosen" : ""}>{p.away}</span>
+            <span className={p.pick === "1" ? "chosen" : ""}><em>{p.home}</em>{sc && <b>{sc[0]}</b>}</span>
+            <span className={p.pick === "2" ? "chosen" : ""}><em>{p.away}</em>{sc && <b>{sc[1]}</b>}</span>
           </span>
         </button>
         <div className="odds3" role="radiogroup" aria-label={`${p.home} – ${p.away}`}>
@@ -443,7 +497,7 @@ function PickRow({ p, book, me, who, edit, locked, open, onOpenChange, onChange,
               role="radio"
               aria-checked={p.pick === o}
               className={`odd ${p.pick === o ? "on" : ""}`}
-              disabled={locked && p.pick !== o}
+              disabled={(locked || !canEdit) && p.pick !== o}
               onClick={() => onChange(o)}
             >
               <small>{outcomeShort(o)}</small>
@@ -506,7 +560,7 @@ function ActivityList({ items, who }: { items: Activity[]; who: Who }) {
 
 function PlayersSheet({ t, members, me, onClose, onPlayed }: {
   t: SharedTicket;
-  members: { id: string; display_name: string; avatar_emoji: string; bookmaker: Book }[];
+  members: { id: string; display_name: string; avatar_emoji: string; avatar_color?: string | null; bookmaker: Book }[];
   me: string;
   onClose: () => void;
   onPlayed: (v: boolean) => void;
@@ -527,7 +581,7 @@ function PlayersSheet({ t, members, me, onClose, onPlayed }: {
           const gain = s?.played && odds ? Number(s.stake) * odds : null;
           return (
             <li key={m.id} className={s?.played ? "yes" : s?.played === false ? "no" : ""}>
-              <Avatar emoji={m.avatar_emoji} size={34} />
+              <Avatar emoji={m.avatar_emoji} color={m.avatar_color} size={34} />
               <span className="grow">
                 <b>{m.display_name}{m.id === me && " (moi)"}</b>
                 <small className="muted">

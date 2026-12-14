@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { loadTickets, useRealtime } from "../lib/data";
 import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, timeAgo, whenShort } from "../lib/format";
-import type { SharedTicket } from "../lib/types";
-import { BookBadge, Icon, Loading, useToast } from "../components/ui";
+import type { Book, SharedTicket } from "../lib/types";
+import { Avatar, BookBadge, Icon, Loading, Sheet, useToast } from "../components/ui";
+import { isLive } from "../components/LiveBoard";
+import { useSwipeNav } from "../lib/swipeNav";
 import { InstallBanner } from "../components/Install";
 import { useGroup } from "./GroupLayout";
 import { notify } from "../lib/supabase";
@@ -16,7 +18,7 @@ export function inviteLink(code: string) {
 
 export async function shareInvite(group: { name: string; invite_code: string }, toast: (m: string) => void) {
   const url = inviteLink(group.invite_code);
-  const text = `Rejoins « ${group.name} » sur Coteo pour faire nos tickets ensemble`;
+  const text = `Rejoins « ${group.name} » sur Betsy pour faire nos tickets ensemble`;
   try {
     if (navigator.share) return await navigator.share({ title: group.name, text, url });
     await navigator.clipboard.writeText(url);
@@ -27,12 +29,17 @@ export async function shareInvite(group: { name: string; invite_code: string }, 
 }
 
 export default function GroupHome() {
-  const { group, who } = useGroup();
+  const { group, members, who } = useGroup();
   const { session, profile } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
   const [tickets, setTickets] = useState<SharedTicket[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState<"new" | "people" | null>(null);
+  const screen = useRef<HTMLDivElement>(null);
+  // Glisser l'écran sur le côté ramène à la liste des groupes
+  const toGroups = useCallback(() => nav("/groupes"), [nav]);
+  useSwipeNav(screen, toGroups);
   const [filter, setFilter] = useState<"all" | TicketStatus>(() => (sessionStorage.getItem("app-pari:filter") as any) || "all");
   const me = session!.user.id;
   const book = profile?.bookmaker ?? "winamax_fr";
@@ -59,12 +66,12 @@ export default function GroupHome() {
     { table: "shared_reactions" },
   ], load);
 
-  async function create() {
+  async function create(mode: "open" | "closed") {
     setBusy(true);
     // Nom du ticket : date + créateur, ex. « Lun. 14 déc. – Karim »
     const date = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short" });
     const title = `${date.charAt(0).toUpperCase()}${date.slice(1)} – ${profile?.display_name ?? "Moi"}`.slice(0, 60);
-    const { data, error } = await supabase.from("shared_tickets").insert({ group_id: group.id, created_by: me, title }).select("id").single();
+    const { data, error } = await supabase.from("shared_tickets").insert({ group_id: group.id, created_by: me, title, mode }).select("id").single();
     setBusy(false);
     if (error) return toast(errorText(error));
     notify("shared_ticket", data.id);
@@ -72,12 +79,13 @@ export default function GroupHome() {
   }
 
   return (
-    <div className="screen">
+    <div className="screen" ref={screen}>
       <header className="bar">
         <Link to="/groupes" className="bar-title" aria-label="Changer de groupe">
           <span className="name">{group.name}</span>
           <span className="chev" aria-hidden="true">▾</span>
         </Link>
+        <button className="icon-btn people-btn" onClick={() => setSheet("people")} aria-label={`Participants (${members.length})`}><Icon name="users" /><span>{members.length}</span></button>
         <button className="icon-btn" onClick={() => shareInvite(group, toast)} aria-label="Inviter des potes"><Icon name="share" /></button>
         <Link to="/reglages" className="icon-btn" aria-label="Réglages"><Icon name="gear" size={22} /></Link>
       </header>
@@ -90,7 +98,7 @@ export default function GroupHome() {
             if (f !== "all" && n === 0 && filter !== f) return null;
             return (
               <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? "on" : ""} onClick={() => pickFilter(f)}>
-                {f === "all" ? "Tous" : f === "open" ? "Ouverts" : f === "locked" ? "En cours" : f === "won" ? "Gagnés" : "Perdus"} <span>{n}</span>
+                {f === "all" ? "Tous" : f === "open" ? "À venir" : f === "locked" ? "En cours" : f === "won" ? "Gagnés" : "Perdus"} <span>{n}</span>
               </button>
             );
           })}
@@ -118,15 +126,55 @@ export default function GroupHome() {
       </main>
 
       <footer className="dock">
-        <button className="btn primary block big" onClick={create} disabled={busy}>
+        <button className="btn primary block big" onClick={() => setSheet("new")} disabled={busy}>
           <Icon name="plus" /> Nouveau ticket
         </button>
       </footer>
+
+      {sheet === "new" && (
+        <Sheet title="Nouveau ticket" onClose={() => setSheet(null)}>
+          <p className="muted small" style={{ marginBottom: 12 }}>Dans les deux cas, le chat, les votes et les mises restent ouverts à tout le groupe.</p>
+          <div className="mode-choice">
+            <button onClick={() => { setSheet(null); create("open"); }} disabled={busy}>
+              <span className="mc-ico"><Icon name="users" size={22} /></span>
+              <span className="grow"><b>Participatif</b><small>Tout le monde ajoute, change et retire des matchs.</small></span>
+              <Icon name="chev" size={18} />
+            </button>
+            <button onClick={() => { setSheet(null); create("closed"); }} disabled={busy}>
+              <span className="mc-ico"><Icon name="lock" size={22} /></span>
+              <span className="grow"><b>Fermé</b><small>Toi seul choisis les matchs. Les autres votent, misent et discutent.</small></span>
+              <Icon name="chev" size={18} />
+            </button>
+          </div>
+        </Sheet>
+      )}
+      {sheet === "people" && (
+        <Sheet title={`Participants (${members.length})`} onClose={() => setSheet(null)}>
+          <ul className="players people">
+            {members.map((m) => (
+              <li key={m.id}>
+                <Avatar emoji={m.avatar_emoji} color={m.avatar_color} size={38} />
+                <span className="grow">
+                  <b>{m.display_name}{m.id === me && " (moi)"}</b>
+                  <small className="muted">{m.role === "admin" ? "Administrateur du groupe" : "Membre"}</small>
+                </span>
+                {m.role === "admin" && <span className="crown" title="Administrateur"><Icon name="crown" size={18} /></span>}
+                <BookBadge book={(m.bookmaker ?? "winamax_fr") as Book} size={24} />
+              </li>
+            ))}
+          </ul>
+          <div className="invite-box">
+            <span className="muted small">Code d'invitation</span>
+            <b className="code">{group.invite_code}</b>
+            <button className="btn small primary" onClick={() => shareInvite(group, toast)}><Icon name="share" size={16} /> Inviter</button>
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }
 
-function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: any; who: (id: string) => { name: string; emoji: string } }) {
+function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: any; who: (id: string) => { name: string; emoji: string; color: string | null } }) {
   const { profile } = useAuth();
   const s = ticketSummary(t.shared_picks, book);
   const mine = t.shared_stakes.find((x) => x.user_id === me);
@@ -134,15 +182,17 @@ function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: a
   const players = t.shared_stakes.filter((x) => x.played);
   const done = t.shared_picks.filter((p) => p.result !== "pending").length;
   const msgs = t.messages?.[0]?.count ?? 0;
+  const liveNow = s.status === "locked" ? t.shared_picks.filter(isLive).length : 0;
   const preview = t.shared_picks.map((p) => `${p.home} – ${p.away}`).join(", ");
   return (
     <li>
       <Link to={`/g/${t.group_id}/t/${t.id}`} className={`ticket-card st-${s.status}`}>
         <div className="tc-top">
           <b className="tc-title">{t.title}</b>
-          <span className={`pill s-${s.status}`}>{STATUS_LABEL[s.status]}</span>
+          <span className={`pill s-${liveNow ? "live" : s.status}`}>{liveNow ? <span className="live-dot" /> : null}{liveNow ? "En direct" : STATUS_LABEL[s.status]}</span>
         </div>
         <p className="tc-matches">{preview || "Ajoute le premier match"}</p>
+        {t.mode === "closed" && <p className="tc-mode"><Icon name="lock" size={12} /> Fermé : {t.created_by === me ? "toi seul choisis" : `${who(t.created_by).name} choisit`}</p>}
         {s.status === "open" && s.lockAt && <p className="tc-lock">Se verrouille {whenShort(new Date(s.lockAt).toISOString()).toLowerCase()}</p>}
         {s.status === "locked" && <p className="tc-lock">{done}/{t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""} terminé{done > 1 ? "s" : ""}</p>}
         <div className="tc-figures">

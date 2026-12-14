@@ -9,7 +9,7 @@ const DISMISS = "app-pari:install-dismissed";
 export function InstallHelp({ onClose }: { onClose: () => void }) {
   const { platform } = useInstall();
   return (
-    <Sheet title="Installer Coteo" onClose={onClose}>
+    <Sheet title="Installer Betsy" onClose={onClose}>
       <div className="install-help">
         {platform !== "android" && (
           <section>
@@ -30,7 +30,7 @@ export function InstallHelp({ onClose }: { onClose: () => void }) {
             </ol>
           </section>
         )}
-        <p className="muted small">Coteo s'ouvre ensuite comme une application, en plein écran, et peut t'envoyer des notifications.</p>
+        <p className="muted small">Betsy s'ouvre ensuite comme une application, en plein écran, et peut t'envoyer des notifications.</p>
       </div>
     </Sheet>
   );
@@ -43,7 +43,7 @@ export function useInstallAction() {
   const run = async () => {
     if (install.canPrompt) {
       const ok = await install.prompt();
-      if (ok) toast("Coteo est installé sur ton téléphone");
+      if (ok) toast("Betsy est installé sur ton téléphone");
     } else setHelp(true);
   };
   return { ...install, run, help, closeHelp: () => setHelp(false) };
@@ -64,7 +64,7 @@ export function InstallBanner() {
     <>
       <div className="install-banner">
         <Logo size={34} />
-        <span className="grow">Installe Coteo sur ton écran d'accueil</span>
+        <span className="grow">Installe Betsy sur ton écran d'accueil</span>
         <button className="btn small primary" onClick={a.run}>Installer</button>
         <button
           className="icon-btn small"

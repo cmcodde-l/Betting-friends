@@ -59,6 +59,21 @@ export const started = (iso: string) => Date.parse(iso) <= Date.now();
 export const pickLabel = (p: { pick: Outcome; home: string; away: string }) =>
   p.pick === "1" ? p.home : p.pick === "2" ? p.away : "Match nul";
 
+// Score « 2:1 » ou « 2-1 » → [domicile, extérieur]
+export function parseScore(s: string | null | undefined): [number, number] | null {
+  const m = /(\d+)\D+(\d+)/.exec(s ?? "");
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+// Le choix tient-il au score actuel ? (null hors match en cours ou sans score)
+export function pickOutlook(p: { status: string; score: string | null; pick: Outcome; result: string }): "ok" | "ko" | null {
+  if (p.status !== "live" || p.result !== "pending") return null;
+  const sc = parseScore(p.score);
+  if (!sc) return null;
+  const now: Outcome = sc[0] > sc[1] ? "1" : sc[0] < sc[1] ? "2" : "X";
+  return now === p.pick ? "ok" : "ko";
+}
+
 export const OUTCOMES: Outcome[] = ["1", "X", "2"];
 export const outcomeShort = (o: Outcome) => (o === "X" ? "N" : o);
 
@@ -78,7 +93,7 @@ export const isLocked = (picks: { kickoff: string }[], now = Date.now()) => {
 };
 
 export type TicketStatus = "empty" | "open" | "locked" | "won" | "lost";
-export const STATUS_LABEL: Record<TicketStatus, string> = { empty: "Vide", open: "Ouvert", locked: "En cours", won: "Gagné", lost: "Perdu" };
+export const STATUS_LABEL: Record<TicketStatus, string> = { empty: "Vide", open: "À venir", locked: "En cours", won: "Gagné", lost: "Perdu" };
 
 // Cote totale (pour un bookmaker) et état du ticket
 export function totalOdds(picks: TicketPick[], book: Book): { total: number | null; missing: number } {
@@ -139,7 +154,16 @@ export function formStats(form: string | null | undefined) {
 export const plain = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-export const EMOJIS = ["⚽", "🔥", "🦁", "🐐", "🎯", "🍀", "🧠", "🦊", "🐺", "🚀", "👑", "🎰", "🥶", "😎", "🤠", "🐈‍⬛"];
+// Pictos de pseudo, par famille, et couleurs de fond
+export const EMOJI_GROUPS: { name: string; items: string[] }[] = [
+  { name: "Foot", items: ["⚽", "🥅", "🏟️", "🏆", "🥇", "🧤", "👟", "📣", "🚩", "🟨", "🟥", "🎽"] },
+  { name: "Animaux", items: ["🦁", "🐐", "🦊", "🐺", "🐯", "🐻", "🦅", "🦈", "🐲", "🦄", "🐗", "🐈‍⬛", "🐙", "🦉", "🐸", "🐼"] },
+  { name: "Visages", items: ["😎", "🤠", "🥶", "🤓", "😈", "🤑", "🥸", "😴", "🤡", "👻", "🤖", "👽"] },
+  { name: "Chance", items: ["🍀", "🎯", "🎰", "🎲", "🃏", "💎", "🪙", "💸", "🔮", "🧿", "🎩", "🧠"] },
+  { name: "Fun", items: ["🔥", "🚀", "👑", "⚡", "🌶️", "🍕", "🍺", "☕", "🌈", "🌙", "🏴‍☠️", "🥷"] },
+];
+export const EMOJIS = EMOJI_GROUPS.flatMap((g) => g.items);
+export const AVATAR_COLORS = ["#cfea4c", "#ffd9a8", "#ffc2c7", "#c9e7ff", "#d9ccff", "#bfeede", "#f6e58d", "#13233a"];
 export const REACTIONS = ["❤️", "🔥", "😂", "😬"];
 
 export function errorText(e: unknown): string {

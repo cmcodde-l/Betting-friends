@@ -60,7 +60,7 @@ export default function Login() {
       <main className="scroll auth-main">
         <div className="brand">
           <Logo size={64} />
-          <h1>Coteo</h1>
+          <h1>Betsy</h1>
           <p>Vos tickets de foot, à plusieurs. Chacun ajoute ses matchs, choisit sa mise et voit son gain.</p>
         </div>
         {invite && <p className="note">Tu as été invité dans un groupe : crée ton compte pour le rejoindre.</p>}

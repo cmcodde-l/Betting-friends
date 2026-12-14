@@ -3,6 +3,7 @@ import { loadMatches } from "../lib/data";
 import { bookName, dayChip, errorText, fmtOdds, OUTCOMES, outcomeShort, plain, timeOf, whenShort } from "../lib/format";
 import type { Book, MatchEvent, Outcome } from "../lib/types";
 import { BookBadge, Icon, Loading, Sheet } from "./ui";
+import { MatchInfo } from "./MatchInfo";
 
 // Les grands championnats passent en premier dans la liste du jour
 const TOP = ["ligue 1", "premier league", "laliga", "liga", "serie a", "bundesliga", "ligue des champions", "champions league", "ligue europa", "europa league", "conference", "ligue 2", "coupe de france"];
@@ -26,6 +27,7 @@ export function MatchPicker({ book, chosen, replacing, onPick, onClose }: {
   const [list, setList] = useState<MatchEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [analyse, setAnalyse] = useState<MatchEvent | null>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebounced(query), 250);
@@ -65,6 +67,7 @@ export function MatchPicker({ book, chosen, replacing, onPick, onClose }: {
   }
 
   return (
+    <>
     <Sheet title={replacing ? `Remplacer ${replacing}` : "Ajouter des matchs"} onClose={onClose} tall>
       <div className="picker">
         <div className="picker-tools">
@@ -89,7 +92,7 @@ export function MatchPicker({ book, chosen, replacing, onPick, onClose }: {
             </div>
           )}
           <p className="picker-hint">
-            <BookBadge book={book} size={16} /> Cotes {bookName(book)}. Touche 1, N ou 2 pour {replacing ? "remplacer" : "ajouter"} le match.
+            <BookBadge book={book} size={16} /> Cotes {bookName(book)}. Touche 1, N ou 2 pour {replacing ? "remplacer" : "ajouter"} le match, ou le match pour l'analyser.
           </p>
         </div>
 
@@ -113,13 +116,14 @@ export function MatchPicker({ book, chosen, replacing, onPick, onClose }: {
                   const current = chosen.get(m.id);
                   return (
                     <div key={m.id} className={`match-row ${current ? "in-ticket" : ""}`}>
-                      <div className="mr-info">
+                      <button className="mr-info" onClick={() => setAnalyse(m)} aria-label={`Analyser ${m.home_team} – ${m.away_team}`}>
                         <span className="mr-time">{searching ? whenShort(m.commence_time) : timeOf(m.commence_time)}</span>
                         <span className="mr-teams">
                           <span>{m.home_team}</span>
                           <span>{m.away_team}</span>
                         </span>
-                      </div>
+                        <span className="mr-analyse" aria-hidden="true"><Icon name="spark" size={14} /></span>
+                      </button>
                       <div className="odds3">
                         {OUTCOMES.map((o) => (
                           <button
@@ -150,5 +154,16 @@ export function MatchPicker({ book, chosen, replacing, onPick, onClose }: {
         )}
       </div>
     </Sheet>
+    {analyse && (
+      <MatchInfo
+        match={{ event_id: analyse.id, home: analyse.home_team, away: analyse.away_team, league: analyse.league, country: analyse.country, kickoff: analyse.commence_time }}
+        current={chosen.get(analyse.id) ?? null}
+        event={analyse}
+        book={book}
+        onPick={(o) => pick(analyse, o)}
+        onClose={() => setAnalyse(null)}
+      />
+    )}
+    </>
   );
 }

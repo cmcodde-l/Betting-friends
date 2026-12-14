@@ -25,6 +25,11 @@ const PATHS: Record<string, string> = {
   minus: "M5 12h14",
   lock: "M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z",
   info: "M12 8h.01M11 12h1v5h1M12 3a9 9 0 100 18 9 9 0 000-18z",
+  spark: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.7 1.8L21.5 18.5l-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z",
+  crown: "M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z",
+  unlock: "M7 11V8a5 5 0 019.6-2M5 11h14v10H5z",
+  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  ball: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 8l3.5 2.5-1.3 4h-4.4l-1.3-4zM12 3v5M15.5 10.5L20 9M14.2 14.5l2.6 3.6M9.8 14.5l-2.6 3.6M8.5 10.5L4 9",
 };
 
 export function Icon({ name, size = 20 }: { name: keyof typeof PATHS | string; size?: number }) {
@@ -62,9 +67,9 @@ export function Loading({ inline }: { inline?: boolean }) {
   );
 }
 
-export function Avatar({ emoji, size = 32, title }: { emoji?: string | null; size?: number; title?: string }) {
+export function Avatar({ emoji, color, size = 32, title }: { emoji?: string | null; color?: string | null; size?: number; title?: string }) {
   return (
-    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.55 }} title={title}>
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.55, ...(color ? { background: color } : null) }} title={title}>
       {emoji || "⚽"}
     </span>
   );

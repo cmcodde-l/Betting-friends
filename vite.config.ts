@@ -17,9 +17,9 @@ export default defineConfig({
       injectRegister: "auto",
       includeAssets: ["icons/apple-touch-icon.png", "icons/badge-72.png", "icons/logo.svg"],
       manifest: {
-        id: "coteo",
-        name: "Coteo — les tickets de foot entre potes",
-        short_name: "Coteo",
+        id: "betsy",
+        name: "Betsy — les tickets de foot entre potes",
+        short_name: "Betsy",
         description: "Vos tickets de foot à plusieurs : chacun ajoute ses matchs, choisit sa mise et voit son gain.",
         lang: "fr",
         start_url: ".",

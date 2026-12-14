@@ -9,7 +9,7 @@ import { Avatar, Icon, Loading, useToast } from "./ui";
 export function Chat({ ticketId, me, who, onCount }: {
   ticketId: string;
   me: string;
-  who: (id: string | null | undefined) => { name: string; emoji: string };
+  who: (id: string | null | undefined) => { name: string; emoji: string; color?: string | null };
   onCount?: (n: number) => void;
 }) {
   const toast = useToast();
@@ -100,7 +100,7 @@ export function Chat({ ticketId, me, who, onCount }: {
               const w = who(m.user_id);
               return (
                 <li key={m.id} className={`msg ${mine ? "mine" : ""} ${first ? "first" : ""}`}>
-                  {!mine && (first ? <Avatar emoji={w.emoji} size={28} /> : <span className="avatar-gap" />)}
+                  {!mine && (first ? <Avatar emoji={w.emoji} color={w.color} size={28} /> : <span className="avatar-gap" />)}
                   <div className="bubble">
                     {!mine && first && <b className="who">{w.name}</b>}
                     <span className="body">{m.body}</span>

@@ -1,4 +1,4 @@
-/* Coteo — un ticket de foot partagé entre potes.
+/* Betsy — un ticket de foot partagé entre potes.
    Papier vert-de-gris, encre marine, anis pour les choix ; le ticket (encre, bord perforé)
    est le seul élément « fort » de l'interface. Police : Archivo (largeur variable). */
 
@@ -549,3 +549,107 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 @media (min-width: 600px) {
   .screen { border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 }
+
+/* ======================================================================
+   Betsy v3 : direct, tickets fermés / participatifs, participants, pictos
+   ====================================================================== */
+
+/* Point rouge qui clignote : match en direct */
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--loss); flex: none; animation: blink 1.4s ease-in-out infinite; }
+.pill.s-live { background: var(--loss); border-color: var(--loss); color: #fff; display: inline-flex; align-items: center; gap: 5px; }
+.pill.s-live .live-dot { background: #fff; }
+
+/* Suivi du ticket verrouillé */
+.live-board { margin: 10px 12px 4px; padding: 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
+.live-board.has-live { border-color: var(--loss); box-shadow: 0 0 0 3px rgba(207, 59, 69, 0.1); }
+.lb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lb-head h3 { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 7px; color: var(--ink); }
+.has-live .lb-head h3 { color: var(--loss); }
+.lb-sum { font-size: 12.5px; color: var(--ink-2); text-align: right; }
+.lb-prog { display: flex; gap: 4px; margin-top: 10px; }
+.lb-prog .seg { flex: 1; height: 8px; border-radius: 4px; background: var(--line); }
+.lb-prog .seg.won { background: var(--win); }
+.lb-prog .seg.lost { background: var(--loss); }
+.lb-prog .seg.void { background: var(--ink-3); }
+.lb-prog .seg.wait { background: repeating-linear-gradient(45deg, var(--ink-3) 0 4px, var(--line) 4px 8px); }
+.lb-prog .seg.live { background: var(--loss); animation: blink 1.4s ease-in-out infinite; }
+.lb-next { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
+
+.live-card { display: block; width: 100%; text-align: left; margin-top: 10px; padding: 10px 12px 11px; border-radius: 14px; background: var(--ink); color: #fff; border: 2px solid transparent; }
+.live-card.ok { border-color: var(--win); }
+.live-card.ko { border-color: var(--loss); }
+.lc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.lc-tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 20px; background: var(--loss); font-weight: 800; letter-spacing: 0.01em; }
+.lc-tag .live-dot { background: #fff; width: 7px; height: 7px; }
+.lc-league { color: rgba(255, 255, 255, 0.66); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.lc-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin: 10px 0 8px; }
+.lc-team { font-size: 15px; font-weight: 600; line-height: 1.2; color: rgba(255, 255, 255, 0.78); overflow-wrap: anywhere; }
+.lc-team.right { text-align: right; }
+.lc-team.chosen { color: var(--anis); font-weight: 800; }
+.lc-num { font-size: 34px; line-height: 1; font-weight: 850; font-stretch: var(--narrow); letter-spacing: 0.02em; white-space: nowrap; }
+.lc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: rgba(255, 255, 255, 0.72); }
+.lc-foot b { color: #fff; }
+.lc-out { padding: 2px 9px; border-radius: 20px; font-weight: 750; font-size: 12.5px; white-space: nowrap; }
+.lc-out.ok { background: var(--win); color: #fff; }
+.lc-out.ko { background: var(--loss); color: #fff; }
+
+/* Lignes de match : score à côté de chaque équipe, bord coloré en direct */
+.pr-teams span { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pr-teams em { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-teams b { font-weight: 850; font-size: 16px; font-stretch: var(--narrow); flex: none; }
+.pick-row.live { box-shadow: inset 4px 0 0 var(--ink-3); }
+.pick-row.out-ok { box-shadow: inset 4px 0 0 var(--win); }
+.pick-row.out-ko { box-shadow: inset 4px 0 0 var(--loss); }
+
+/* Avis de l'analyse sur la ligne du match */
+.brief-chip { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; height: 19px; border-radius: 10px; font-size: 12px; font-weight: 800; flex: none; }
+.brief-chip.same { background: var(--win-bg); color: var(--win); }
+.brief-chip.diff { background: #fdf0d6; color: #8a5a00; }
+.brief-chip.wait { background: var(--paper-2); color: var(--ink-3); animation: blink 1.4s ease-in-out infinite; }
+.pr-meta { align-items: center; }
+
+/* Mode du ticket */
+.mode-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 20px; font-size: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.14); color: #fff; }
+.mode-chip.closed { background: var(--anis); color: var(--ink); }
+.tc-mode { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--ink-2); margin-top: 2px; font-weight: 600; }
+.mode-choice { display: grid; gap: 10px; }
+.mode-choice button { display: flex; align-items: center; gap: 12px; padding: 14px; text-align: left; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.mode-choice button:active:not(:disabled) { background: var(--paper-2); }
+.mode-choice b { display: block; font-size: 16px; }
+.mode-choice small { display: block; font-size: 13px; color: var(--ink-2); margin-top: 2px; line-height: 1.3; }
+.mc-ico { width: 44px; height: 44px; border-radius: 12px; background: var(--anis); display: grid; place-items: center; flex: none; }
+.menu button .muted { margin-left: auto; font-size: 12.5px; font-weight: 500; }
+.dock-state span { display: inline-flex; align-items: center; gap: 6px; }
+.dock-state small { text-align: center; padding: 0 12px; }
+
+/* Participants */
+.people-btn { position: relative; width: auto; min-width: 44px; padding: 0 8px 0 10px; gap: 3px; display: inline-flex; align-items: center; justify-content: center; }
+.people-btn span { font-size: 13px; font-weight: 800; }
+.players.people li { padding: 8px 12px; }
+.crown { color: #b88a00; display: inline-flex; }
+.invite-box { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px; border-radius: 14px; background: var(--paper-2); }
+.invite-box .code { flex: 1; font-size: 20px; letter-spacing: 0.12em; font-stretch: var(--narrow); text-align: center; user-select: all; }
+
+/* Sélection : toucher un match pour l'analyser */
+button.mr-info { text-align: left; border-radius: 10px; }
+button.mr-info:active { background: var(--paper-2); }
+.mr-analyse { margin-left: auto; width: 26px; height: 26px; border-radius: 50%; background: #eef4cf; color: #5a6b00; display: grid; place-items: center; flex: none; }
+.info-pick { margin-top: 4px; }
+.odds3.wide { grid-template-columns: repeat(3, 1fr); margin-top: 8px; }
+.odds3.wide .odd { height: 54px; }
+.brief h3 { display: flex; align-items: center; gap: 6px; }
+
+/* Picto du pseudo */
+.avatar-edit { position: relative; display: inline-flex; flex: none; }
+.avatar-edit .avatar { border-width: 2px; }
+.edit-badge { position: absolute; right: -2px; bottom: -2px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; border: 2px solid var(--paper); }
+.avatar-preview { display: flex; align-items: center; gap: 14px; padding: 4px 0 8px; }
+.picker-h { font-size: 13px; font-weight: 750; color: var(--ink-2); margin: 14px 0 8px; }
+.color-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.swatch { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); }
+.swatch.on { outline: 3px solid var(--ink); outline-offset: 2px; }
+.emoji-grid { grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.emoji-grid button { height: 48px; font-size: 26px; }
+.info-pick.footer { flex: none; padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); margin: 0; }
+.info-pick.footer .odds3.wide { margin-top: 6px; }
+.list-h { font-size: 13px; font-weight: 750; color: var(--ink-2); padding: 12px 16px 4px; }

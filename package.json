@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test:functions": "node scripts/test-evaluate.mjs && node scripts/test-bookies.mjs"
+    "test:functions": "node scripts/test-evaluate.mjs && node scripts/test-bookies.mjs && node scripts/test-brief.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",

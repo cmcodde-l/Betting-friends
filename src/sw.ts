@@ -20,7 +20,7 @@ self.addEventListener("push", (event) => {
   try {
     data = event.data?.json() ?? {};
   } catch {
-    data = { title: "Coteo", body: event.data?.text() ?? "" };
+    data = { title: "Betsy", body: event.data?.text() ?? "" };
   }
   const options: NotificationOptions & { renotify?: boolean } = {
     body: data.body ?? "",
@@ -30,7 +30,7 @@ self.addEventListener("push", (event) => {
     renotify: !!data.tag,
     data: { url: data.url ?? "/" },
   };
-  event.waitUntil(self.registration.showNotification(data.title ?? "Coteo", options));
+  event.waitUntil(self.registration.showNotification(data.title ?? "Betsy", options));
 });
 
 self.addEventListener("notificationclick", (event) => {

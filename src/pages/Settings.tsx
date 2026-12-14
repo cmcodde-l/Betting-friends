@@ -4,9 +4,9 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { lastGroup } from "../lib/data";
 import { currentSubscription, disablePush, enablePush, pushSupport } from "../lib/push";
-import { BOOKS, EMOJIS, errorText } from "../lib/format";
+import { AVATAR_COLORS, BOOKS, EMOJI_GROUPS, errorText } from "../lib/format";
 import type { Profile } from "../lib/types";
-import { BookBadge, Icon, Sheet, Switch, useToast } from "../components/ui";
+import { Avatar, BookBadge, Icon, Sheet, Switch, useToast } from "../components/ui";
 import { InstallHelp, useInstallAction } from "../components/Install";
 import { Logo } from "../components/Logo";
 
@@ -72,7 +72,10 @@ export default function Settings() {
       </header>
       <main className="scroll pad settings">
         <section className="set-card me">
-          <button className="avatar big-avatar" onClick={() => setSheet("emoji")} aria-label="Changer d'emoji">{profile.avatar_emoji}</button>
+          <button className="avatar-edit" onClick={() => setSheet("emoji")} aria-label="Changer mon picto">
+            <Avatar emoji={profile.avatar_emoji} color={profile.avatar_color} size={64} />
+            <span className="edit-badge"><Icon name="pen" size={12} /></span>
+          </button>
           <form className="grow" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name !== profile.display_name) save({ display_name: name.trim() }); }}>
             <label className="lbl" htmlFor="pseudo">Pseudo</label>
             <div className="inline-field">
@@ -134,7 +137,7 @@ export default function Settings() {
           <section className="set-card install-card">
             <Logo size={44} />
             <span className="grow">
-              <b>Installer Coteo</b>
+              <b>Installer Betsy</b>
               <small className="muted">Sur l'écran d'accueil de ton iPhone ou Android, comme une vraie app.</small>
             </span>
             <button className="btn small primary" onClick={install.run}>Installer</button>
@@ -154,10 +157,43 @@ export default function Settings() {
       </main>
 
       {sheet === "emoji" && (
-        <Sheet title="Mon emoji" onClose={() => setSheet(null)}>
-          <div className="emoji-grid">
-            {EMOJIS.map((e) => (
-              <button key={e} className={profile.avatar_emoji === e ? "on" : ""} onClick={() => { save({ avatar_emoji: e }); setSheet(null); }}>{e}</button>
+        <Sheet title="Mon picto" onClose={() => setSheet(null)} tall>
+          <div className="sheet-scroll">
+            <div className="avatar-preview">
+              <Avatar emoji={profile.avatar_emoji} color={profile.avatar_color} size={72} />
+              <span className="muted small">C'est ce picto que tes potes voient dans le chat et la liste des participants.</span>
+            </div>
+            <h3 className="picker-h">Couleur</h3>
+            <div className="color-row" role="radiogroup" aria-label="Couleur du picto">
+              <button
+                role="radio"
+                aria-checked={!profile.avatar_color}
+                aria-label="Blanc"
+                className={`swatch ${!profile.avatar_color ? "on" : ""}`}
+                style={{ background: "#ffffff" }}
+                onClick={() => save({ avatar_color: null })}
+              />
+              {AVATAR_COLORS.map((c) => (
+                <button
+                  key={c}
+                  role="radio"
+                  aria-checked={profile.avatar_color === c}
+                  aria-label={`Couleur ${c}`}
+                  className={`swatch ${profile.avatar_color === c ? "on" : ""}`}
+                  style={{ background: c }}
+                  onClick={() => save({ avatar_color: c })}
+                />
+              ))}
+            </div>
+            {EMOJI_GROUPS.map((g) => (
+              <section key={g.name}>
+                <h3 className="picker-h">{g.name}</h3>
+                <div className="emoji-grid">
+                  {g.items.map((e) => (
+                    <button key={e} className={profile.avatar_emoji === e ? "on" : ""} onClick={() => save({ avatar_emoji: e })} aria-label={e}>{e}</button>
+                  ))}
+                </div>
+              </section>
             ))}
           </div>
         </Sheet>

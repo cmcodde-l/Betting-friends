@@ -10,11 +10,12 @@ export type Profile = {
   notif_level: "tout" | "essentiel" | "resultat" | "aucune";
   bookmaker: Book;
   default_stake: number;
+  avatar_color: string | null;
 };
 
 export type Group = { id: string; name: string; invite_code: string; created_by: string; created_at: string };
 
-export type Member = Pick<Profile, "id" | "display_name" | "avatar_emoji" | "bookmaker"> & { role: string };
+export type Member = Pick<Profile, "id" | "display_name" | "avatar_emoji" | "avatar_color" | "bookmaker"> & { role: string };
 
 // Match du catalogue (tous les matchs de foot des trois bookmakers)
 export type MatchEvent = {
@@ -75,6 +76,7 @@ export type SharedTicket = {
   group_id: string;
   created_by: string;
   title: string;
+  mode: "open" | "closed";
   created_at: string;
   updated_at: string;
   shared_picks: TicketPick[];
