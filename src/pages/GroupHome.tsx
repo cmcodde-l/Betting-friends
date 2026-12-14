@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
-import { loadTickets, useRealtime } from "../lib/data";
+import { loadTickets, rememberGroup, useRealtime } from "../lib/data";
 import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, timeAgo, whenShort } from "../lib/format";
 import type { Book, SharedTicket } from "../lib/types";
 import { Avatar, BookBadge, Icon, Loading, Sheet, useToast } from "../components/ui";
@@ -35,10 +35,10 @@ export default function GroupHome() {
   const toast = useToast();
   const [tickets, setTickets] = useState<SharedTicket[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<"new" | "people" | null>(null);
+  const [sheet, setSheet] = useState<"new" | "people" | "leave" | null>(null);
   const screen = useRef<HTMLDivElement>(null);
   // Glisser l'écran sur le côté ramène à la liste des groupes
-  const toGroups = useCallback(() => nav("/groupes"), [nav]);
+  const toGroups = useCallback(() => nav("/"), [nav]);
   useSwipeNav(screen, toGroups);
   const [filter, setFilter] = useState<"all" | TicketStatus>(() => (sessionStorage.getItem("app-pari:filter") as any) || "all");
   const me = session!.user.id;
@@ -81,7 +81,7 @@ export default function GroupHome() {
   return (
     <div className="screen" ref={screen}>
       <header className="bar">
-        <Link to="/groupes" className="bar-title" aria-label="Changer de groupe">
+        <Link to="/" className="bar-title" aria-label="Retour à l'accueil et à mes groupes">
           <span className="name">{group.name}</span>
           <span className="chev" aria-hidden="true">▾</span>
         </Link>
@@ -148,6 +148,26 @@ export default function GroupHome() {
           </div>
         </Sheet>
       )}
+      {sheet === "leave" && (
+        <Sheet title={`Quitter « ${group.name} » ?`} onClose={() => setSheet(null)}>
+          <p className="muted">
+            Tu ne verras plus ses tickets ni son chat, et tes mises dans ce groupe sont retirées. Les tickets que tu as créés restent pour les autres.
+            {members.length <= 1 ? " Tu es le dernier membre : le groupe sera supprimé." : " Tu pourras revenir avec le code d'invitation."}
+          </p>
+          <div className="row-btns">
+            <button className="btn ghost" onClick={() => setSheet(null)}>Annuler</button>
+            <button className="btn danger" disabled={busy} onClick={async () => {
+              setBusy(true);
+              const { error } = await supabase.rpc("leave_group", { p_group: group.id });
+              setBusy(false);
+              if (error) return toast(errorText(error));
+              rememberGroup("");
+              toast(`Tu as quitté « ${group.name} »`);
+              nav("/", { replace: true });
+            }}>Quitter le groupe</button>
+          </div>
+        </Sheet>
+      )}
       {sheet === "people" && (
         <Sheet title={`Participants (${members.length})`} onClose={() => setSheet(null)}>
           <ul className="players people">
@@ -163,6 +183,7 @@ export default function GroupHome() {
               </li>
             ))}
           </ul>
+          <button className="btn link leave-link" onClick={() => setSheet("leave")}>Quitter le groupe</button>
           <div className="invite-box">
             <span className="muted small">Code d'invitation</span>
             <b className="code">{group.invite_code}</b>

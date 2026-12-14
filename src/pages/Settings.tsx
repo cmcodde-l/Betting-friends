@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
-import { lastGroup } from "../lib/data";
 import { currentSubscription, disablePush, enablePush, pushSupport } from "../lib/push";
 import { AVATAR_COLORS, BOOKS, EMOJI_GROUPS, errorText } from "../lib/format";
 import type { Profile } from "../lib/types";
@@ -26,7 +25,6 @@ export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<"emoji" | "password" | null>(null);
   const support = pushSupport();
-  const back = lastGroup() ? `/g/${lastGroup()}` : "/groupes";
   const install = useInstallAction();
 
   useEffect(() => {
@@ -67,7 +65,7 @@ export default function Settings() {
   return (
     <div className="screen">
       <header className="bar">
-        <Link to={back} className="icon-btn" aria-label="Retour"><Icon name="back" /></Link>
+        <button className="icon-btn" onClick={() => (window.history.state?.idx > 0 ? nav(-1) : nav("/"))} aria-label="Retour"><Icon name="back" /></button>
         <h1 className="bar-h1">Réglages</h1>
       </header>
       <main className="scroll pad settings">

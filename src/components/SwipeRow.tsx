@@ -7,13 +7,15 @@ export type SwipeAction = { label: string; icon: string; tone: "ink" | "danger" 
 // Le déplacement est appliqué directement à l'élément (pas de rendu React à chaque mouvement),
 // la décision tient compte de la vitesse du geste, et une annulation par le navigateur
 // (défilement vertical) ne referme pas la ligne.
-export function SwipeRow({ actions, children, open, onOpenChange }: {
+export function SwipeRow({ actions, children, open, onOpenChange, side = "right" }: {
   actions: SwipeAction[];
+  side?: "left" | "right"; // côté où apparaissent les actions : "right" = on glisse vers la gauche, "left" = vers la droite
   children: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
   const width = actions.length * 80;
+  const sg = side === "left" ? 1 : -1; // sens du déplacement qui ouvre la ligne
   const content = useRef<HTMLDivElement>(null);
   const tray = useRef<HTMLDivElement>(null);
   const x = useRef(0);
@@ -29,17 +31,17 @@ export function SwipeRow({ actions, children, open, onOpenChange }: {
       el.style.transition = animate ? "transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
       el.style.transform = to ? `translateX(${to}px)` : "";
     }
-    if (tray.current) tray.current.style.visibility = to < 0 ? "visible" : "hidden";
+    if (tray.current) tray.current.style.visibility = sg * to > 0 ? "visible" : "hidden";
   };
   const settle = (isOpen: boolean) => {
-    apply(isOpen ? -width : 0, true);
+    apply(isOpen ? sg * width : 0, true);
     cb.current?.(isOpen);
   };
 
   // Une seule ligne ouverte à la fois : le parent peut refermer celle-ci
   useEffect(() => {
     if (open === undefined) return;
-    if (open !== x.current < 0) apply(open ? -width : 0, true);
+    if (open !== sg * x.current > 0) apply(open ? sg * width : 0, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, width]);
 
@@ -57,14 +59,15 @@ export function SwipeRow({ actions, children, open, onOpenChange }: {
     if (!s || s.axis !== "h") return;
     swallowClick.current = !cancelled;
     const pos = x.current;
-    if (s.v < -0.35) settle(true); // geste rapide vers la gauche
-    else if (s.v > 0.35) settle(false); // geste rapide vers la droite
-    else settle(pos < -width * (s.base < 0 ? 0.6 : 0.35));
+    const v = sg * s.v; // vitesse dans le sens de l'ouverture
+    if (v > 0.35) settle(true); // geste rapide qui ouvre
+    else if (v < -0.35) settle(false); // geste rapide qui referme
+    else settle(sg * pos > width * (s.base !== 0 ? 0.6 : 0.35));
   };
 
   return (
     <div className="swipe">
-      <div className="swipe-actions" ref={tray} style={{ width }}>
+      <div className={`swipe-actions ${side}`} ref={tray} style={{ width }}>
         {actions.map((a) => (
           <button key={a.label} className={`swipe-act ${a.tone}`} onClick={() => { settle(false); a.onClick(); }}>
             <Icon name={a.icon} size={18} />
@@ -96,9 +99,10 @@ export function SwipeRow({ actions, children, open, onOpenChange }: {
             }
           }
           if (s.axis !== "h") return;
-          let to = s.base + dx;
-          if (to > 0) to = to / 4; // résistance au-delà du bord
-          if (to < -width) to = -width + (to + width) / 3;
+          let o = sg * (s.base + dx); // position dans le sens de l'ouverture (0 = fermé)
+          if (o < 0) o = o / 4; // résistance au-delà du bord
+          if (o > width) o = width + (o - width) / 3;
+          const to = sg * o;
           const now = performance.now();
           const dt = Math.max(1, now - s.lt);
           s.v = 0.7 * ((e.clientX - s.lx) / dt) + 0.3 * s.v;
@@ -111,7 +115,7 @@ export function SwipeRow({ actions, children, open, onOpenChange }: {
         onLostPointerCapture={() => g.current?.axis === "h" && end(false)}
         onClickCapture={(e) => {
           // Fin d'un glissement, ou tap sur une ligne ouverte : on referme sans déclencher le bouton dessous
-          if (swallowClick.current || x.current < 0) {
+          if (swallowClick.current || sg * x.current > 0) {
             e.stopPropagation();
             e.preventDefault();
             if (!swallowClick.current) settle(false);

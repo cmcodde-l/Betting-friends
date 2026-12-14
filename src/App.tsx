@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AuthProvider, useAuth } from "./lib/auth";
-import { lastGroup, pendingInvite } from "./lib/data";
+import { pendingInvite } from "./lib/data";
 import { supabase } from "./lib/supabase";
 import { Loading, ToastProvider } from "./components/ui";
 import Login from "./pages/Login";
@@ -20,11 +20,6 @@ function RequireAuth({ children }: { children: ReactNode }) {
   if (session && recovery) return <Navigate to="/reinitialiser" replace />;
   if (!session) return <Navigate to={`/connexion?next=${encodeURIComponent(loc.pathname)}`} replace />;
   return <>{children}</>;
-}
-
-function Home() {
-  const g = lastGroup();
-  return <Navigate to={g ? `/g/${g}` : "/groupes"} replace />;
 }
 
 // Lien d'invitation : /rejoindre/CODE
@@ -57,7 +52,7 @@ export default function App() {
               <Route path="/connexion" element={<Login />} />
               <Route path="/reinitialiser" element={<ResetPassword />} />
               <Route path="/rejoindre/:code" element={<Join />} />
-              <Route path="/" element={<RequireAuth><Home /></RequireAuth>} />
+              <Route path="/" element={<RequireAuth><Groups /></RequireAuth>} />
               <Route path="/groupes" element={<RequireAuth><Groups /></RequireAuth>} />
               <Route path="/reglages" element={<RequireAuth><Settings /></RequireAuth>} />
               <Route path="/profil" element={<Navigate to="/reglages" replace />} />

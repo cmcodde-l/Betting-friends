@@ -20,6 +20,17 @@ export async function loadTickets(groupId: string): Promise<SharedTicket[]> {
   return ((data ?? []) as SharedTicket[]).map(byKickoff);
 }
 
+// Tous les tickets de tous mes groupes (la sécurité de la base ne renvoie que les miens)
+export async function loadAllTickets(): Promise<SharedTicket[]> {
+  const { data, error } = await supabase
+    .from("shared_tickets")
+    .select(TICKET_SELECT)
+    .order("updated_at", { ascending: false })
+    .limit(150);
+  if (error) throw error;
+  return ((data ?? []) as SharedTicket[]).map(byKickoff);
+}
+
 export async function loadTicket(id: string): Promise<SharedTicket | null> {
   const { data, error } = await supabase.from("shared_tickets").select(TICKET_SELECT).eq("id", id).maybeSingle();
   if (error) throw error;

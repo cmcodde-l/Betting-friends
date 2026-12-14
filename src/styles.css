@@ -250,6 +250,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .pick-list { display: grid; gap: 8px; }
 .swipe { position: relative; border-radius: 14px; overflow: hidden; }
 .swipe-actions { position: absolute; top: 0; right: 0; bottom: 0; display: flex; visibility: hidden; }
+.swipe-actions.left { right: auto; left: 0; }
 .swipe-act { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 650; color: #fff; }
 .swipe-act.ink { background: #2b4060; }
 .swipe-act.danger { background: var(--loss); }
@@ -653,3 +654,56 @@ button.mr-info:active { background: var(--paper-2); }
 .info-pick.footer { flex: none; padding: 10px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); margin: 0; }
 .info-pick.footer .odds3.wide { margin-top: 6px; }
 .list-h { font-size: 13px; font-weight: 750; color: var(--ink-2); padding: 12px 16px 4px; }
+
+/* ======================================================================
+   Accueil : groupes, direct, tickets à jouer, bilan
+   ====================================================================== */
+body { overscroll-behavior-x: none; }
+.home-bar { gap: 12px; padding-left: 14px; }
+.me-chip { display: inline-flex; flex: none; }
+.me-chip .avatar { border: 2px solid var(--ink); }
+.home-hello { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.home-hello b { font-size: 20px; font-weight: 800; font-stretch: var(--wide); letter-spacing: -0.01em; }
+.home-hello small { color: var(--ink-2); font-size: 13px; }
+.home-sec { margin-top: 18px; }
+.home-sec:first-child { margin-top: 6px; }
+.sec-h { font-size: 13px; font-weight: 800; color: var(--ink-2); margin: 0 2px 8px; display: flex; align-items: center; gap: 7px; }
+.sec-h.live { color: var(--loss); }
+.home-cards { display: grid; gap: 8px; }
+.hc { display: block; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.hc:active { background: var(--paper-2); }
+.hc-top { display: flex; flex-direction: column; gap: 1px; }
+.hc-top b { font-size: 16px; }
+.hc-top small { color: var(--ink-2); font-size: 12.5px; }
+.hc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 13px; color: var(--ink-2); }
+.hc-foot > span:first-child { display: inline-flex; align-items: center; gap: 5px; }
+.hc-played { font-weight: 700; color: var(--ink-3); }
+.hc-played.yes { color: var(--win); }
+.hc.live { background: var(--ink); color: #fff; border: 2px solid transparent; }
+.hc.live.ok { border-color: var(--win); }
+.hc.live.ko { border-color: var(--loss); }
+.hc.live .hc-top small, .hc.live .hc-foot { color: rgba(255, 255, 255, 0.72); }
+.hc-score { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; color: rgba(255, 255, 255, 0.85); }
+.hc-score b { font-size: 26px; line-height: 1; font-weight: 850; font-stretch: var(--narrow); color: #fff; white-space: nowrap; }
+.hc-score .right { text-align: right; }
+
+.bilan { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 6px; }
+.bilan span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.bilan span + span { border-left: 1px dashed var(--line); }
+.bilan small { font-size: 12.5px; color: var(--ink-2); }
+.bilan b { font-size: 24px; font-weight: 850; font-stretch: var(--narrow); }
+.bilan .pos b { color: var(--win); }
+.bilan .neg b { color: var(--loss); }
+.bilan + .muted { margin: 6px 2px 0; font-size: 12px; }
+
+.group-list { display: grid; gap: 8px; margin-bottom: 0; }
+.group-list li { display: block; background: none; border: 0; border-radius: 14px; padding: 0; }
+.group-row { display: flex; align-items: center; gap: 12px; padding: 11px 12px; }
+.group-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.group-row b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-row small { font-size: 12.5px; }
+.g-ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-weight: 850; font-size: 16px; color: var(--ink); flex: none; font-stretch: var(--wide); }
+.group-row > svg { color: var(--ink-3); flex: none; }
+.hint.left { text-align: left; padding: 8px 2px 0; }
+.leave-link { display: block; margin: 10px auto 0; color: var(--loss); }
+.group-row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
