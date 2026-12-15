@@ -911,3 +911,7 @@ html:has(.screen.auth) #root { height: auto; }
 .pick-row.res-lost .bet-one { background: var(--loss); color: #fff; }
 .pick-row.res-lost .bet-one .bet-label { color: #fff; }
 .imp-tag { display: inline-block; margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+
+.grp-name { margin-bottom: 4px; }
+.grp-add { margin-top: 14px; }
+.players.people .icon-btn.small { flex: none; }

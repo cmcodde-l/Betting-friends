@@ -178,7 +178,7 @@ export default function Home() {
           <b>Salut {first || "toi"}</b>
           <small>{day.charAt(0).toUpperCase() + day.slice(1)}</small>
         </div>
-        <Link to="/reglages" className="icon-btn" aria-label="Réglages"><Icon name="gear" size={22} /></Link>
+        <Link to="/reglages" className="icon-btn" aria-label="Mon compte"><Icon name="user" size={22} /></Link>
       </header>
 
       <main className="scroll pad">

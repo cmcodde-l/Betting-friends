@@ -30,19 +30,23 @@ export async function shareInvite(group: { name: string; invite_code: string }, 
 }
 
 export default function GroupHome() {
-  const { group, members, who } = useGroup();
+  const { group, members, who, reload } = useGroup();
   const { session, profile } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
   const [tickets, setTickets] = useState<SharedTicket[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<"new" | "import" | "people" | "leave" | null>(null);
+  const [sheet, setSheet] = useState<"new" | "import" | "people" | "leave" | "remove" | null>(null);
+  const [gname, setGname] = useState("");
+  const [addName, setAddName] = useState("");
+  const [target, setTarget] = useState<string | null>(null);
   const screen = useRef<HTMLDivElement>(null);
   // Glisser l'écran sur le côté ramène à la liste des groupes
   const toGroups = useCallback(() => nav("/"), [nav]);
   useSwipeNav(screen, toGroups);
   const [filter, setFilter] = useState<"all" | TicketStatus>(() => (sessionStorage.getItem("app-pari:filter") as any) || "all");
   const me = session!.user.id;
+  const isAdmin = members.some((m) => m.id === me && m.role === "admin");
   const book = profile?.bookmaker ?? "winamax_fr";
   const withStatus = useMemo(() => (tickets ?? []).map((t) => ({ t, s: ticketSummary(t.shared_picks, book, Date.now(), t.imported) })), [tickets, book]);
   const counts = useMemo(() => {
@@ -87,9 +91,9 @@ export default function GroupHome() {
           <span className="chev" aria-hidden="true">▾</span>
         </Link>
         <Link to={`/g/${group.id}/classement`} className="icon-btn" aria-label="Classement du groupe"><Icon name="crown" /></Link>
-        <button className="icon-btn people-btn" onClick={() => setSheet("people")} aria-label={`Participants (${members.length})`}><Icon name="users" /><span>{members.length}</span></button>
         <button className="icon-btn" onClick={() => shareInvite(group, toast)} aria-label="Inviter des potes"><Icon name="share" /></button>
-        <Link to="/reglages" className="icon-btn" aria-label="Réglages"><Icon name="gear" size={22} /></Link>
+        <button className="icon-btn" onClick={() => { setGname(group.name); setAddName(""); setSheet("people"); }} aria-label="Réglages du groupe"><Icon name="gear" size={22} /></button>
+        <Link to="/reglages" className="icon-btn" aria-label="Mon compte"><Icon name="user" size={22} /></Link>
       </header>
 
       <InstallBanner />
@@ -177,7 +181,29 @@ export default function GroupHome() {
         </Sheet>
       )}
       {sheet === "people" && (
-        <Sheet title={`Participants (${members.length})`} onClose={() => setSheet(null)}>
+        <Sheet title="Réglages du groupe" onClose={() => setSheet(null)}>
+          {isAdmin ? (
+            <form className="grp-name" onSubmit={async (e) => {
+              e.preventDefault();
+              const n = gname.trim();
+              if (!n || n === group.name) return;
+              setBusy(true);
+              const { error } = await supabase.rpc("rename_group", { p_group: group.id, p_name: n });
+              setBusy(false);
+              if (error) return toast(errorText(error));
+              await reload();
+              toast("Nom du groupe changé");
+            }}>
+              <label className="lbl" htmlFor="gname">Nom du groupe</label>
+              <div className="inline-field">
+                <input id="gname" className="input" value={gname} maxLength={40} onChange={(e) => setGname(e.target.value)} />
+                {gname.trim() && gname.trim() !== group.name && <button className="btn small primary" disabled={busy}>OK</button>}
+              </div>
+            </form>
+          ) : (
+            <p className="muted small">Seul l'administrateur peut changer le nom et les membres.</p>
+          )}
+          <h3 className="list-h">Membres ({members.length})</h3>
           <ul className="players people">
             {members.map((m) => (
               <li key={m.id}>
@@ -187,15 +213,54 @@ export default function GroupHome() {
                   <small className="muted">{m.role === "admin" ? "Administrateur du groupe" : "Membre"}</small>
                 </span>
                 {m.role === "admin" && <span className="crown" title="Administrateur"><Icon name="crown" size={18} /></span>}
-                <BookBadge book={(m.bookmaker ?? "winamax_fr") as Book} size={24} />
+                {isAdmin && m.role !== "admin" && m.id !== me && (
+                  <button className="icon-btn small" aria-label={`Retirer ${m.display_name}`} onClick={() => { setTarget(m.id); setSheet("remove"); }}><Icon name="x" size={16} /></button>
+                )}
               </li>
             ))}
           </ul>
-          <button className="btn link leave-link" onClick={() => setSheet("leave")}>Quitter le groupe</button>
+          {isAdmin && (
+            <form className="grp-add" onSubmit={async (e) => {
+              e.preventDefault();
+              const n = addName.trim();
+              if (!n) return;
+              setBusy(true);
+              const { error } = await supabase.rpc("add_member_by_pseudo", { p_group: group.id, p_pseudo: n });
+              setBusy(false);
+              if (error) return toast(errorText(error));
+              setAddName("");
+              await reload();
+              toast(`${n} a été ajouté au groupe`);
+            }}>
+              <label className="lbl" htmlFor="addp">Ajouter quelqu'un par son pseudo</label>
+              <div className="inline-field">
+                <input id="addp" className="input" value={addName} maxLength={30} placeholder="Pseudo exact" autoCapitalize="off" autoCorrect="off" onChange={(e) => setAddName(e.target.value)} />
+                <button className="btn small primary" disabled={busy || !addName.trim()}>Ajouter</button>
+              </div>
+            </form>
+          )}
           <div className="invite-box">
             <span className="muted small">Code d'invitation</span>
             <b className="code">{group.invite_code}</b>
             <button className="btn small primary" onClick={() => shareInvite(group, toast)}><Icon name="share" size={16} /> Inviter</button>
+          </div>
+          <button className="btn link leave-link" onClick={() => setSheet("leave")}>Quitter le groupe</button>
+        </Sheet>
+      )}
+      {sheet === "remove" && target && (
+        <Sheet title={`Retirer ${who(target).name} ?`} onClose={() => setSheet("people")} top>
+          <p className="muted">Cette personne ne verra plus les tickets ni le chat du groupe, et ses mises dans ce groupe sont retirées. Ce qu'elle a ajouté aux tickets reste. Tu pourras la rajouter avec son pseudo.</p>
+          <div className="row-btns">
+            <button className="btn ghost" onClick={() => setSheet("people")}>Annuler</button>
+            <button className="btn danger" disabled={busy} onClick={async () => {
+              setBusy(true);
+              const { error } = await supabase.rpc("remove_member", { p_group: group.id, p_user: target });
+              setBusy(false);
+              if (error) return toast(errorText(error));
+              await reload();
+              toast(`${who(target).name} a été retiré`);
+              setSheet("people");
+            }}>Retirer</button>
           </div>
         </Sheet>
       )}

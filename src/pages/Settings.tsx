@@ -74,8 +74,8 @@ export default function Settings() {
             <Avatar emoji={profile.avatar_emoji} color={profile.avatar_color} size={64} />
             <span className="edit-badge"><Icon name="pen" size={12} /></span>
           </button>
-          <form className="grow" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name !== profile.display_name) save({ display_name: name.trim() }); }}>
-            <label className="lbl" htmlFor="pseudo">Pseudo</label>
+          <form className="grow" onSubmit={(e) => { e.preventDefault(); if (name.trim() && name !== profile.display_name) save({ display_name: name.trim() }, "Pseudo changé"); }}>
+            <label className="lbl" htmlFor="pseudo">Pseudo (unique)</label>
             <div className="inline-field">
               <input id="pseudo" className="input" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
               {name.trim() && name !== profile.display_name && <button className="btn small primary">OK</button>}

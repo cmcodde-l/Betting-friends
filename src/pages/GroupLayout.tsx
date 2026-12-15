@@ -9,6 +9,7 @@ import { useAuth } from "../lib/auth";
 type GroupCtx = {
   group: Group;
   members: Member[];
+  reload: () => Promise<void>;
   who: (id: string | null | undefined) => { name: string; emoji: string; color: string | null; book: Book };
 };
 
@@ -48,7 +49,7 @@ export default function GroupLayout() {
 
   if (!group) return <Loading />;
   return (
-    <Ctx.Provider value={{ group, members, who }}>
+    <Ctx.Provider value={{ group, members, who, reload: load }}>
       <Outlet />
     </Ctx.Provider>
   );

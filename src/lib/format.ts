@@ -177,6 +177,7 @@ export const REACTIONS = ["❤️", "🔥", "😂", "😬"];
 export function errorText(e: unknown): string {
   const m = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as any).message) : String(e);
   if (/Invalid login credentials/i.test(m)) return "E-mail ou mot de passe incorrect";
+  if (/profiles_pseudo_unique/i.test(m)) return "Ce pseudo est déjà pris : choisis-en un autre";
   if (/duplicate key|already exists/i.test(m)) return "Ce match est déjà dans le ticket";
   if (/Failed to fetch|NetworkError/i.test(m)) return "Pas de connexion : réessaie dans un instant";
   return m;
