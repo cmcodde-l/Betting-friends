@@ -492,7 +492,7 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
             <span className={p.pick === "2" ? "chosen" : ""}><em>{p.away}</em>{sc && <b>{sc[1]}</b>}</span>
           </span>
         </button>
-        {!isOneX2(p) ? (
+        {!isOneX2(p) || p.custom_odds != null ? (
           <div className="odds3 bet-one" aria-label={`Pari : ${pickLabel(p)}`}>
             <span className="bet-label">{pickLabel(p)}</span>
             <b>{fmtOdds(pickOdd(p, book))}</b>

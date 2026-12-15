@@ -59,8 +59,8 @@ export const started = (iso: string) => Date.parse(iso) <= Date.now();
 // Pari « résultat du match » (1N2) ? Les autres paris (importés) gardent leur libellé et leur cote.
 export const isOneX2 = (p: { market?: string | null }) => !p.market || p.market === "1x2";
 
-export const pickLabel = (p: { pick: Outcome; home: string; away: string; market?: string | null; label?: string | null }) =>
-  !isOneX2(p) ? p.label || "Pari" : p.pick === "1" ? p.home : p.pick === "2" ? p.away : "Match nul";
+export const pickLabel = (p: { pick: Outcome; home: string; away: string; market?: string | null; label?: string | null; custom_odds?: number | null }) =>
+  !isOneX2(p) || (p.custom_odds != null && p.label) ? p.label || "Pari" : p.pick === "1" ? p.home : p.pick === "2" ? p.away : "Match nul";
 
 // Cote du pari : celle lue sur le ticket importé, sinon celle du bookmaker choisi
 export const pickOdd = (p: TicketPick, book: Book): number | null =>

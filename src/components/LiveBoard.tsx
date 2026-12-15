@@ -46,7 +46,7 @@ export function LiveBoard({ picks, book, briefs, onOpen }: { picks: TicketPick[]
         const out = pickOutlook(p);
         const min = p.minute ?? null;
         const pct = min === null ? 0 : Math.max(2, Math.min(100, (min / 90) * 100));
-        const one = isOneX2(p);
+        const one = isOneX2(p) && p.custom_odds == null;
         const f = one ? forecast(p, book) : null;
         const be = briefs?.get(p.event_id);
         const betsy = one && be?.state === "ok" ? be.brief.pick : null;

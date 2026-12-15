@@ -125,7 +125,7 @@ Deno.serve(async (req) => {
     const { data: events } = await admin
       .from("odds_events")
       .select("id, league, country, commence_time, home_team, away_team, odds")
-      .gte("commence_time", new Date(now - 6 * 3600000).toISOString())
+      .gte("commence_time", new Date(now - 72 * 3600000).toISOString())
       .lte("commence_time", new Date(now + 14 * 86400000).toISOString())
       .limit(3000);
     const list = events ?? [];
@@ -151,11 +151,10 @@ Deno.serve(async (req) => {
       }
       if (best && bestScore >= 0.6) {
         const pick = swapped ? swapBet(bet.market, bet.pick) : bet.pick;
-        const started = Date.parse(best.commence_time) - 5 * 60000 < now;
-        return { ...base, pick, status: started ? "started" : "ok", matched: true, kickoff: best.commence_time, event: best };
+        return { ...base, pick, status: "ok", matched: true, kickoff: best.commence_time, event: best };
       }
       // Hors catalogue : le pari est repris tel quel et se juge à la main
-      return { ...base, status: when - 5 * 60000 < now ? "started" : "ok", matched: false, kickoff: new Date(when).toISOString(), event: null };
+      return { ...base, status: "ok", matched: false, kickoff: new Date(when).toISOString(), event: null };
     });
     return json({ bookmaker: t.bookmaker || null, stake: Number(t.stake) > 0 ? Number(t.stake) : null, selections });
   } catch (e) {
