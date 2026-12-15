@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "../lib/supabase";
-import { errorText, outcomeShort, whenShort } from "../lib/format";
+import { useNavigate } from "react-router-dom";
+import { callFn, notify, supabase } from "../lib/supabase";
+import { bookName, errorText, fmtOdds, oddOf, outcomeShort, pickLabel, whenShort } from "../lib/format";
 import { useAuth } from "../lib/auth";
-import type { Book, Group, ModelStats, Outcome, Prono } from "../lib/types";
+import type { Book, Group, MatchEvent, ModelStats, Outcome, Prono } from "../lib/types";
 import { Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
-import BetsyTicket from "../components/BetsyTicket";
 
 type Tab = "next" | "stats" | "done";
 const pc = (x: number | null | undefined) => (x == null ? "–" : `${Math.round(Number(x) * 100)} %`);
@@ -27,8 +27,13 @@ export default function Pronos() {
   const [onlyErrors, setOnlyErrors] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
   const [groups, setGroups] = useState<Group[] | null>(null);
-  const [sheet, setSheet] = useState<"groups" | "ticket" | null>(null);
-  const [gid, setGid] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<"groups" | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [evs, setEvs] = useState<Map<string, MatchEvent> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const nav = useNavigate();
+  const book = (profile?.bookmaker ?? "winamax_fr") as Book;
 
   const load = useCallback(async () => {
     try {
@@ -52,11 +57,60 @@ export default function Pronos() {
   }, [toast]);
   useEffect(() => { load(); }, [load]);
 
-  async function pickGroup() {
+  const lockable = (p: Prono) => Date.parse(p.kickoff) > Date.now() + 6 * 60000;
+  const toggle = (id: string) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const chosen = useMemo(() => (next ?? []).filter((p) => sel.has(p.event_id) && lockable(p)), [next, sel]);
+
+  async function openTicket() {
     setSheet("groups");
-    if (groups) return;
-    const { data } = await supabase.from("group_members").select("groups(id, name, invite_code, created_by, created_at)");
-    setGroups(((data ?? []) as any[]).map((r) => r.groups).filter(Boolean));
+    setEvs(null);
+    const [g, e] = await Promise.all([
+      groups ? Promise.resolve(null) : supabase.from("group_members").select("groups(id, name, invite_code, created_by, created_at)").eq("user_id", profile?.id ?? ""),
+      supabase.from("odds_events").select("id, league, country, commence_time, home_team, away_team, odds").in("id", chosen.map((p) => p.event_id)),
+    ]);
+    if (g) setGroups(((g.data ?? []) as any[]).map((r) => r.groups).filter(Boolean));
+    setEvs(new Map(((e.data ?? []) as MatchEvent[]).map((x) => [x.id, x])));
+  }
+
+  const legs = useMemo(() => chosen.map((p) => {
+    const ev = evs?.get(p.event_id);
+    return ev ? { p, ev, odd: oddOf(ev.odds, book, p.pick) } : null;
+  }).filter(Boolean) as { p: Prono; ev: MatchEvent; odd: number | null }[], [chosen, evs, book]);
+  const total = legs.reduce((t, l) => (l.odd ? t * l.odd : t), 1);
+
+  async function createTicket(groupId: string) {
+    if (!profile || busy || !legs.length) return;
+    setBusy(true);
+    const date = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short" });
+    const title = `${date.charAt(0).toUpperCase()}${date.slice(1)} · Mes pronos`;
+    const { data: t, error } = await supabase.from("shared_tickets").insert({ group_id: groupId, created_by: profile.id, title, mode: "open" }).select("id").single();
+    if (error) { setBusy(false); return toast(errorText(error)); }
+    const rows = legs.map(({ p, ev }) => ({
+      ticket_id: t.id, event_id: ev.id, home: ev.home_team, away: ev.away_team, league: ev.league, country: ev.country,
+      kickoff: ev.commence_time, odds: ev.odds, pick: p.pick, market: "1x2", result: "pending", added_by: profile.id,
+    }));
+    const { error: e2 } = await supabase.from("shared_picks").insert(rows);
+    if (e2) {
+      await supabase.from("shared_tickets").delete().eq("id", t.id);
+      setBusy(false);
+      return toast(errorText(e2));
+    }
+    notify("shared_ticket", t.id);
+    toast("Ticket créé : tu peux encore le modifier");
+    nav(`/g/${groupId}/t/${t.id}`);
+  }
+
+  async function refresh() {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      const r = await callFn<{ created?: number; throttled?: boolean; skipped?: string }>("model-run", { method: "POST", body: {} });
+      if (r.throttled) toast("Betsy vient de faire le point : réessaie dans quelques minutes.");
+      else if (r.skipped) toast("Analyse indisponible pour le moment.");
+      else toast(r.created ? `${r.created} nouveau${r.created > 1 ? "x" : ""} prono${r.created > 1 ? "s" : ""}` : "Rien de nouveau pour l'instant");
+      await load();
+    } catch (e) { toast(errorText(e)); }
+    setRefreshing(false);
   }
 
   const shown = useMemo(() => (next ?? []).filter((p) => !strong || p.confidence === "forte"), [next, strong]);
@@ -88,12 +142,12 @@ export default function Pronos() {
       {tab === "next" && (
         <main className="scroll pad">
           <p className="muted small" style={{ marginBottom: 10 }}>
-            Betsy donne ses probabilités avant chaque match, sans regarder les cotes. Chaque prono est figé, puis comparé au résultat réel.
+            Coche les matchs qui t'intéressent, puis crée un ticket. Chaque prono est figé avant le match, puis comparé au résultat réel.
           </p>
           <div className="filters pn-filters">
             <button className={!strong ? "on" : ""} onClick={() => setStrong(false)}>Tous</button>
             <button className={strong ? "on" : ""} onClick={() => setStrong(true)}>Confiance forte</button>
-            <button className="pn-ticket" onClick={pickGroup} disabled={next.length < 4}><Icon name="spark" size={15} /> Ticket depuis les pronos</button>
+            <button className="pn-refresh" onClick={refresh} disabled={refreshing}>{refreshing ? "Analyse en cours…" : "Actualiser"}</button>
           </div>
           {byDay.length === 0 && (
             <div className="empty small"><p>{next.length === 0 ? "Aucun prono pour l'instant. Betsy en prépare de nouveaux toutes les 2 heures." : "Aucun prono avec une confiance forte pour le moment."}</p></div>
@@ -102,11 +156,16 @@ export default function Pronos() {
             <section key={label}>
               <h3 className="list-h">{label}</h3>
               <ul className="pn-list">
-                {list.map((p) => <PronoCard key={p.event_id} p={p} open={open === p.event_id} onToggle={() => setOpen(open === p.event_id ? null : p.event_id)} />)}
+                {list.map((p) => <PronoCard key={p.event_id} p={p} open={open === p.event_id} onToggle={() => setOpen(open === p.event_id ? null : p.event_id)} checked={sel.has(p.event_id) && lockable(p)} canCheck={lockable(p)} onCheck={() => toggle(p.event_id)} />)}
               </ul>
             </section>
           ))}
         </main>
+      )}
+      {tab === "next" && chosen.length > 0 && (
+        <div className="pn-bar-cta">
+          <button className="btn primary block big" onClick={openTicket}><Icon name="spark" /> Créer un ticket · {chosen.length} match{chosen.length > 1 ? "s" : ""}</button>
+        </div>
       )}
 
       {tab === "stats" && <StatsView stats={stats} notes={notes} />}
@@ -137,28 +196,52 @@ export default function Pronos() {
       )}
 
       {sheet === "groups" && (
-        <Sheet title="Dans quel groupe ?" onClose={() => setSheet(null)}>
-          {groups === null ? <Loading /> : groups.length === 0 ? <p className="muted">Tu n'as pas encore de groupe.</p> : (
-            <div className="mode-choice">
-              {groups.map((g) => (
-                <button key={g.id} onClick={() => { setGid(g.id); setSheet("ticket"); }}>
-                  <span className="grow"><b>{g.name}</b></span><Icon name="chev" size={18} />
-                </button>
-              ))}
-            </div>
+        <Sheet title="Créer un ticket" onClose={() => !busy && setSheet(null)}>
+          {evs === null || groups === null ? <Loading /> : (
+            <>
+              <ul className="imp-list">
+                {legs.map(({ p, ev, odd }) => (
+                  <li key={p.event_id} className="imp-row">
+                    <div className="imp-line">
+                      <span className="grow">
+                        <b>{ev.home_team} – {ev.away_team}</b>
+                        <small className="muted">{pickLabel({ pick: p.pick, home: ev.home_team, away: ev.away_team })} ({outcomeShort(p.pick)}) · {whenShort(ev.commence_time)}</small>
+                      </span>
+                      <span className="imp-odds">{fmtOdds(odd)}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small" style={{ margin: "8px 0 12px" }}>
+                {legs.length} match{legs.length > 1 ? "s" : ""} · cote totale <b>{fmtOdds(total)}</b> chez {bookName(book)}.
+              </p>
+              <h3 className="list-h" style={{ margin: "0 0 8px" }}>Dans quel groupe ?</h3>
+              {groups.length === 0 ? <p className="muted">Tu n'as pas encore de groupe.</p> : (
+                <div className="mode-choice">
+                  {groups.map((g) => (
+                    <button key={g.id} disabled={busy} onClick={() => createTicket(g.id)}>
+                      <span className="grow"><b>{g.name}</b></span><Icon name="chev" size={18} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </Sheet>
       )}
-      {sheet === "ticket" && gid && profile && <BetsyTicket groupId={gid} me={profile.id} book={(profile.bookmaker ?? "winamax_fr") as Book} onClose={() => setSheet(null)} />}
     </div>
   );
 }
 
-function PronoCard({ p, open, onToggle }: { p: Prono; open: boolean; onToggle: () => void }) {
+function PronoCard({ p, open, onToggle, checked, canCheck, onCheck }: { p: Prono; open: boolean; onToggle: () => void; checked: boolean; canCheck: boolean; onCheck: () => void }) {
   const probs: [Outcome, number][] = [["1", p.p1], ["X", p.px], ["2", p.p2]];
   const live = Date.parse(p.kickoff) <= Date.now();
   return (
-    <li className="pn-card">
+    <li className={`pn-card pn-sel ${checked ? "on" : ""}`}>
+      <button className="pn-check" onClick={onCheck} disabled={!canCheck} aria-pressed={checked} aria-label={checked ? "Retirer du ticket" : "Ajouter au ticket"}>
+        <i>{checked && <Icon name="check" size={16} />}</i>
+      </button>
+      <div className="pn-body">
       <button className="pn-main" onClick={onToggle} aria-expanded={open}>
         <div className="pn-head">
           <span>{live ? "En cours" : whenShort(p.kickoff)}{p.league ? ` · ${p.league}` : ""}</span>
@@ -177,8 +260,10 @@ function PronoCard({ p, open, onToggle }: { p: Prono; open: boolean; onToggle: (
           <p><b>Prono : {OUT[p.pick]}.</b> {p.analysis.summary}</p>
           {!!p.analysis.reasons?.length && <ul>{p.analysis.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}
           {p.analysis.caution && <p className="muted small">À surveiller : {p.analysis.caution}</p>}
+          {p.g1 != null && <p className="muted small">Avis brut de Gemini : {outcomeShort("1")} {pc(p.g1)} · {outcomeShort("X")} {pc(p.gx)} · {outcomeShort("2")} {pc(p.g2)}. Le prono affiché le mélange avec le marché{p.calib?.league ? " et corrige le biais du championnat" : ""}.</p>}
         </div>
       )}
+      </div>
     </li>
   );
 }
@@ -197,7 +282,7 @@ function StatsView({ stats, notes }: { stats: ModelStats | null; notes: string |
       {stats.brier != null && stats.market_brier != null && (
         <section className="set-card">
           <h2>Qualité des probabilités</h2>
-          <p className="muted small">Score de Brier : plus il est bas, mieux c'est. Betsy {Number(stats.brier).toFixed(3).replace(".", ",")} · bookmaker {Number(stats.market_brier).toFixed(3).replace(".", ",")}. {better ? "Betsy fait mieux que le bookmaker sur cet échantillon." : "Le bookmaker fait mieux pour l'instant."}</p>
+          <p className="muted small">Score de Brier : plus il est bas, mieux c'est. Betsy {Number(stats.brier).toFixed(3).replace(".", ",")}{stats.brier_g != null ? ` (Gemini seul ${Number(stats.brier_g).toFixed(3).replace(".", ",")})` : ""} · bookmaker {Number(stats.market_brier).toFixed(3).replace(".", ",")}. {better ? "Betsy fait mieux que le bookmaker sur cet échantillon." : "Le bookmaker fait mieux pour l'instant."}</p>
         </section>
       )}
       {(stats.by_confidence ?? []).length > 0 && (

@@ -141,10 +141,11 @@ export type Prono = {
   market: { p1: number; px: number; p2: number; book: string; odds: Record<string, number> } | null; market_pick: Outcome | null;
   outcome: Outcome | null; ft_home: number | null; ft_away: number | null; correct: boolean | null;
   market_correct: boolean | null; lesson: string | null; settled_at: string | null;
+  g1?: number | null; gx?: number | null; g2?: number | null; calib?: { w?: number; league?: unknown } | null;
 };
 export type ModelStats = {
   pending: number; settled: number; accuracy: number | null; market_accuracy: number | null; market_n: number;
-  brier: number | null; market_brier: number | null; avg_conf: number | null;
+  brier: number | null; brier_g?: number | null; market_brier: number | null; avg_conf: number | null;
   by_confidence: { key: string; n: number; acc: number }[];
   by_pick: { key: Outcome; n: number; acc: number; actual: number }[];
   by_league: { key: string; n: number; acc: number; market: number | null }[];

@@ -2,7 +2,7 @@
 // met à jour le bilan fourni à l'IA, puis pronostique (probabilités 1/N/2) les matchs des 48 prochaines heures.
 // Le prono est écrit AVANT le match et ne change plus. Gemini n'utilise pas les cotes : on les garde à part
 // pour mesurer si l'IA fait mieux ou moins bien que le bookmaker.
-import { admin, errorMessage, json, preflight } from "../_shared/http.ts";
+import { admin, errorMessage, json, preflight, requireUser } from "../_shared/http.ts";
 import { callGeminiJson, hasGeminiKey } from "../_shared/gemini.ts";
 
 const BATCH = 5;
@@ -30,6 +30,31 @@ function marketOf(odds: any): { p1: number; px: number; p2: number; book: string
 }
 const argmax = (p1: number, px: number, p2: number): "1" | "X" | "2" => (p1 >= px && p1 >= p2 ? "1" : p2 >= px && p2 > p1 ? "2" : px > p1 && px >= p2 ? "X" : "1");
 
+// ---------- Réglages : poids de Gemini face au bookmaker, correction par championnat ----------
+type Tuning = { w: number; bias: Record<string, { n: number; d1: number; dx: number; d2: number }> };
+async function getTuning(): Promise<Tuning> {
+  const { data: st } = await admin.rpc("model_stats", { p_days: 365 });
+  const n = Number(st?.market_n ?? 0);
+  let w = 0.4; // peu de recul : on s'appuie surtout sur le marché
+  if (n >= 30 && st?.brier_g != null && st?.market_brier != null) w = Math.min(0.85, Math.max(0.15, 0.5 + (Number(st.market_brier) - Number(st.brier_g)) * 4));
+  const { data: bias } = await admin.rpc("league_bias", { p_min: 12 });
+  return { w, bias: bias ?? {} };
+}
+function finalize(g: number[], mk: { p1: number; px: number; p2: number } | null, league: string | null, t: Tuning) {
+  let v = g.slice();
+  const b = t.bias[league ?? "Autre"];
+  let calib: Record<string, unknown> | null = null;
+  if (b) { // correction prudente : écart observé, atténué par la taille de l'échantillon, plafonné à 8 points
+    const k = b.n / (b.n + 30), c = (d: number) => Math.max(-0.08, Math.min(0.08, d * k));
+    v = [v[0] + c(b.d1), v[1] + c(b.dx), v[2] + c(b.d2)].map((x) => Math.max(x, 0.03));
+    calib = { n: b.n, d1: Math.round(c(b.d1) * 1000) / 1000, dx: Math.round(c(b.dx) * 1000) / 1000, d2: Math.round(c(b.d2) * 1000) / 1000 };
+  }
+  let s = v[0] + v[1] + v[2]; v = v.map((x) => x / s);
+  if (mk) v = [t.w * v[0] + (1 - t.w) * mk.p1, t.w * v[1] + (1 - t.w) * mk.px, t.w * v[2] + (1 - t.w) * mk.p2];
+  v = v.map((x) => Math.max(x, 0.03)); s = v[0] + v[1] + v[2];
+  return { p: v.map((x) => Math.round((x / s) * 1000) / 1000), calib, w: mk ? t.w : 1 };
+}
+
 // ---------- Bilan fourni à l'IA ----------
 async function buildNotes(): Promise<{ id: number | null; text: string; n: number }> {
   const { data: st } = await admin.rpc("model_stats", { p_days: 365 });
@@ -41,9 +66,9 @@ async function buildNotes(): Promise<{ id: number | null; text: string; n: numbe
   } else {
     const acc = Number(st.accuracy), mk = st.market_accuracy == null ? null : Number(st.market_accuracy);
     lines.push(`Sur ${n} matchs réglés, ton pronostic principal est juste dans ${pct(acc)} % des cas${mk != null ? ` (le favori du bookmaker : ${pct(mk)} % sur ${st.market_n} matchs)` : ""}.`);
-    if (st.brier != null && st.market_brier != null) {
-      const better = Number(st.brier) < Number(st.market_brier);
-      lines.push(`Score de Brier (plus bas = mieux) : toi ${Number(st.brier).toFixed(3)}, bookmaker ${Number(st.market_brier).toFixed(3)} : ${better ? "tes probabilités sont mieux calibrées que celles du bookmaker." : "tes probabilités sont moins bonnes que celles du bookmaker : sois plus prudent et plus nuancé."}`);
+    if (st.brier_g != null && st.market_brier != null) {
+      const better = Number(st.brier_g) < Number(st.market_brier);
+      lines.push(`Score de Brier (plus bas = mieux) : toi (avis brut) ${Number(st.brier_g).toFixed(3)}, bookmaker ${Number(st.market_brier).toFixed(3)} : ${better ? "tes probabilités sont mieux calibrées que celles du bookmaker." : "tes probabilités sont moins bonnes que celles du bookmaker : sois plus prudent et plus nuancé."}`);
     }
     const gap = Number(st.avg_conf) - acc;
     if (gap > 0.06) lines.push(`Tu es trop confiant : tu annonces ${pct(Number(st.avg_conf))} % en moyenne pour ton pronostic principal, il passe ${pct(acc)} %. Baisse tes probabilités d'environ ${pct(gap)} points.`);
@@ -125,7 +150,7 @@ const SCHEMA = {
   required: ["predictions"],
 };
 
-async function predictBatch(batch: Ev[], notes: { id: number | null; text: string }, results: any[]): Promise<number> {
+async function predictBatch(batch: Ev[], notes: { id: number | null; text: string }, results: any[], tuning: Tuning): Promise<number> {
   const facts = batch.map((m) => {
     const rs = results.filter((r) => [m.home_team, m.away_team].some((t) => r.home_team === t || r.away_team === t)).slice(0, 6);
     return [
@@ -146,12 +171,14 @@ async function predictBatch(batch: Ev[], notes: { id: number | null; text: strin
     if (v.some((x) => !Number.isFinite(x) || x < 0)) continue;
     v = v.map((x) => Math.max(x, 3));       // jamais moins de 3 % : un score de Brier ne doit pas exploser sur une surprise
     const s = v[0] + v[1] + v[2];
-    const [p1, px, p2] = v.map((x) => Math.round((x / s) * 1000) / 1000);
-    const top = Math.max(p1, px, p2);
+    const g = v.map((x) => Math.round((x / s) * 1000) / 1000);
     const mk = marketOf(m.odds);
+    const fin = finalize(g, mk, m.league, tuning);
+    const [p1, px, p2] = fin.p;
+    const top = Math.max(p1, px, p2);
     rows.push({
       event_id: m.id, league: m.league, country: m.country, kickoff: m.commence_time, home: m.home_team, away: m.away_team,
-      p1, px, p2, pick: argmax(p1, px, p2), confidence: top >= 0.55 ? "forte" : top >= 0.42 ? "moyenne" : "faible",
+      g1: g[0], gx: g[1], g2: g[2], calib: { w: fin.w, league: fin.calib }, p1, px, p2, pick: argmax(p1, px, p2), confidence: top >= 0.55 ? "forte" : top >= 0.42 ? "moyenne" : "faible",
       analysis: { summary: String(p.summary ?? "").slice(0, 700), reasons: (p.reasons ?? []).map((x: unknown) => String(x).slice(0, 220)).slice(0, 4), caution: String(p.caution ?? "").slice(0, 300) },
       market: mk, market_pick: mk ? argmax(mk.p1, mk.px, mk.p2) : null, model: r.model, notes_id: notes.id,
     });
@@ -188,9 +215,11 @@ async function run() {
   const names = [...new Set(todo.flatMap((m) => [m.home_team, m.away_team]))].map((n) => `"${n.replace(/"/g, "")}"`).join(",");
   const { data: results } = await admin.from("match_results").select("home_team, away_team, ft_home, ft_away, kickoff")
     .or(`home_team.in.(${names}),away_team.in.(${names})`).order("kickoff", { ascending: false }).limit(150);
+  const tuning = await getTuning();
+  report.weight = tuning.w;
   const batches: Ev[][] = [];
   for (let i = 0; i < todo.length; i += BATCH) batches.push(todo.slice(i, i + BATCH));
-  const settledAll = await Promise.allSettled(batches.map((b) => predictBatch(b, notes, results ?? [])));
+  const settledAll = await Promise.allSettled(batches.map((b) => predictBatch(b, notes, results ?? [], tuning)));
   report.created = settledAll.reduce((s, r) => s + (r.status === "fulfilled" ? r.value : 0), 0);
   const failed = settledAll.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
   if (failed.length) report.errors = failed.map((f) => errorMessage(f.reason).slice(0, 160));
@@ -201,8 +230,19 @@ Deno.serve(async (req) => {
   const pre = preflight(req);
   if (pre) return pre;
   const secret = req.headers.get("x-cron-secret");
-  const { data: expected } = await admin.rpc("server_get_config", { p_key: "cron_secret" });
-  if (!secret || !expected || secret !== expected) return json({ error: "Accès refusé" }, 401);
+  let source = "cron";
+  if (secret) {
+    const { data: expected } = await admin.rpc("server_get_config", { p_key: "cron_secret" });
+    if (!expected || secret !== expected) return json({ error: "Accès refusé" }, 401);
+  } else {
+    // Actualisation manuelle par un membre connecté, au plus une fois toutes les 5 minutes
+    const user = await requireUser(req);
+    if (!user) return json({ error: "Accès refusé" }, 401);
+    source = "manuel";
+    const { data: last } = await admin.from("model_runs").select("at").order("id", { ascending: false }).limit(1);
+    if (last?.[0] && Date.now() - Date.parse(last[0].at) < 5 * 60000) return json({ throttled: true, created: 0 });
+  }
+  await admin.from("model_runs").insert({ source });
   try {
     return json(await run());
   } catch (e) {

@@ -936,8 +936,18 @@ html:has(.screen.auth) #root { height: auto; }
 .pronos-card .mc-ico { background: var(--anis); color: var(--ink); }
 .pronos-card small { display: block; color: rgba(255, 255, 255, 0.7); font-size: 13px; line-height: 1.3; }
 .pn-filters { padding: 0 0 8px; flex-wrap: wrap; overflow: visible; }
-.pn-filters .pn-ticket { margin-left: auto; background: var(--anis); border-color: var(--anis); }
-.pn-filters .pn-ticket:disabled { opacity: .45; }
+.pn-filters .pn-refresh { margin-left: auto; }
+.pn-filters .pn-refresh:disabled { opacity: .6; }
+.pn-sel { display: flex; align-items: stretch; }
+.pn-sel .pn-body { flex: 1; min-width: 0; }
+.pn-sel.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.pn-check { flex: none; width: 46px; display: flex; align-items: center; justify-content: center; }
+.pn-check i { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; color: var(--ink); background: var(--card); }
+.pn-sel.on .pn-check i { background: var(--anis); border-color: var(--ink); }
+.pn-check:disabled { opacity: .35; }
+.pn-sel .pn-main { padding-left: 0; }
+.pn-sel .pn-more { padding-left: 0; }
+.pn-bar-cta { position: sticky; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--paper) 70%, transparent); }
 .pn-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .pn-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .pn-main { display: block; width: 100%; text-align: left; padding: 11px 12px 10px; }
