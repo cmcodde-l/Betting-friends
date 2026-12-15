@@ -99,17 +99,16 @@ Deno.serve(async (req) => {
     // Stats détaillées, face-à-face, absents (source gratuite, en cache ; absente = l'analyse se fait sans)
     let ctx: MatchContext | null = null;
     let why = "";
-    if (hasGeminiKey()) {
+    if (hasGeminiKey() && Deno.env.get("ENABLE_MATCH_CONTEXT") === "1") {
       try {
         ctx = parseGeminiContext(await callGeminiSearch(`Match : ${m.home_team} (domicile) – ${m.away_team} (extérieur), ${m.league ?? ""}${m.country ? ` (${m.country})` : ""}, ${day(m.commence_time)}.`));
         if (!ctx) why = "rien de fiable trouvé";
       } catch (e) { why = errorMessage(e).slice(0, 120); }
-    } else why = "recherche indisponible";
+    } else why = "désactivé";
     const { brief, model } = await writeBrief(`${facts}\n${contextFacts(ctx, m.home_team, m.away_team, why)}`);
     if (!brief) throw new Error("Fiche illisible");
     brief.context = ctx;
-    if (!ctx && why) brief.context_note = why;
-    const now = new Date().toISOString();
+        const now = new Date().toISOString();
     await admin.from("match_briefs").upsert({ event_id: eventId, data: brief, model, created_at: now });
     return json({ brief, generated_at: now });
   } catch (e) {

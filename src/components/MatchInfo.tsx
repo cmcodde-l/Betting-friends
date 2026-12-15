@@ -223,12 +223,7 @@ const FORM: Record<string, string> = { W: "V", D: "N", L: "D" };
 function ContextCards({ brief, home, away }: { brief: Brief; home: string; away: string }) {
   const c = brief.context;
   if (!c) {
-    return brief.context_note ? (
-      <section className="info-card">
-        <h3>Stats et absents</h3>
-        <p className="muted small">Indisponibles pour ce match ({brief.context_note}). L'analyse repose alors sur la forme et le classement.</p>
-      </section>
-    ) : null;
+    return null; // stats et absents : désactivés pour le moment
   }
   const h = c.home, a = c.away;
   const rows: [string, string, string][] = [];
