@@ -5,9 +5,11 @@
 import { admin, errorMessage, json, preflight, requireUser } from "../_shared/http.ts";
 import { callClaude, claudeModel, hasClaudeKey, toolInput } from "../_shared/claude.ts";
 import { callGeminiJson, hasGeminiKey } from "../_shared/gemini.ts";
+import { loadContext } from "../_shared/apifootball.ts";
+import { contextFacts } from "../_shared/context.ts";
 import { BRIEF_SCHEMA, BRIEF_SYSTEM, parseBrief, type Brief } from "../_shared/brief.ts";
 
-const FRESH = 12 * 3600000; // une fiche sert 12 h avant le match ; après, elle est figée
+const FRESH = 6 * 3600000; // une fiche sert 6 h avant le match (les absents changent) ; après le coup d'envoi, elle est figée
 
 const TOOL = {
   name: "fiche_match",
@@ -24,7 +26,7 @@ async function writeBrief(facts: string): Promise<{ brief: Brief | null; model: 
   }
   const model = Deno.env.get("CLAUDE_BRIEF_MODEL") ?? claudeModel();
   const data = await callClaude({
-    model, max_tokens: 900, system: BRIEF_SYSTEM, tools: [TOOL],
+    model, max_tokens: 1200, system: BRIEF_SYSTEM, tools: [TOOL],
     tool_choice: { type: "tool", name: TOOL.name },
     messages: [{ role: "user", content: user }],
   });
@@ -95,8 +97,12 @@ Deno.serve(async (req) => {
         : "Calendrier proche : rien d'autre de connu.",
     ].join("\n");
 
-    const { brief, model } = await writeBrief(facts);
+    // Stats détaillées, face-à-face, absents (source gratuite, en cache ; absente = l'analyse se fait sans)
+    const { ctx, why } = await loadContext({ eventId, home: m.home_team, away: m.away_team, kickoff: m.commence_time });
+    const { brief, model } = await writeBrief(`${facts}\n${contextFacts(ctx, m.home_team, m.away_team, why)}`);
     if (!brief) throw new Error("Fiche illisible");
+    brief.context = ctx;
+    if (!ctx && why) brief.context_note = why;
     const now = new Date().toISOString();
     await admin.from("match_briefs").upsert({ event_id: eventId, data: brief, model, created_at: now });
     return json({ brief, generated_at: now });

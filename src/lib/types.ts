@@ -108,4 +108,22 @@ export type Brief = {
   confidence: "faible" | "moyenne" | "forte";
   reasons: string[];
   caution: string;
+  goals?: string;
+  context?: MatchContext | null; // stats, face-à-face, absents (données de la source, pas de l'IA)
+  context_note?: string;
+};
+
+export type TeamStats = {
+  form: string | null; played: number | null; wins: number | null; draws: number | null; losses: number | null;
+  gf: number | null; ga: number | null; venue: "home" | "away"; venue_played: number | null;
+  venue_gf: number | null; venue_ga: number | null; clean_sheets_pct: number | null; failed_to_score_pct: number | null; formation: string | null;
+};
+export type Absence = {
+  name: string; position: string | null; status: "Blessé" | "Suspendu" | "Incertain"; reason: string | null;
+  role: "titulaire" | "rotation" | "peu utilisé" | null; starts: number | null; apps: number | null;
+};
+export type HeadToHead = { n: number; home_wins: number; draws: number; away_wins: number; avg_goals: number | null; last: { date: string; home: string; away: string; score: string }[] };
+export type MatchContext = {
+  fixture_id: number; source: string; at: string; home: TeamStats | null; away: TeamStats | null; h2h: HeadToHead | null;
+  absences: { home: Absence[]; away: Absence[] } | null;
 };

@@ -846,3 +846,27 @@ html:has(.screen.auth) #root { height: auto; }
 .editing-bar { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 650; color: var(--ink-2); padding: 0 4px 2px; }
 .editing-bar span { display: inline-flex; align-items: center; gap: 6px; }
 .editing-bar button { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 14px; background: var(--paper-2); }
+
+/* Fiche match : chiffres, face-à-face, absents */
+.goals-line { display: flex; gap: 6px; align-items: flex-start; font-weight: 600; margin: 6px 0; }
+.stat-head, .stat-row { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; align-items: center; padding: 6px 0; font-size: 14px; }
+.stat-head b { font-size: 13px; text-align: center; overflow-wrap: anywhere; line-height: 1.2; }
+.stat-row { border-top: 1px solid var(--line); }
+.stat-row > span:first-child { color: var(--ink-2); font-size: 13px; }
+.stat-row > b { text-align: center; font-size: 16px; font-stretch: var(--narrow); }
+.form-dots { display: flex; gap: 3px; justify-content: center; }
+.form-dots i { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 10px; font-size: 11px; font-style: normal; font-weight: 800; color: #fff; }
+.fd-W { background: var(--win); } .fd-D { background: #9aa6b6; } .fd-L { background: var(--loss); }
+.h2h-bar { display: flex; gap: 3px; height: 28px; margin: 4px 0 6px; }
+.h2h-bar span { display: grid; place-items: center; border-radius: 8px; font-weight: 800; font-size: 14px; color: #fff; min-width: 28px; }
+.h2h-bar .w { background: var(--ink); } .h2h-bar .d { background: #9aa6b6; } .h2h-bar .l { background: var(--loss); }
+.h2h-list { margin-top: 6px; display: grid; gap: 3px; font-size: 13px; }
+.absents { display: grid; gap: 6px; margin: 4px 0 8px; }
+.absents li { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 10px; background: var(--paper-2); }
+.absents li.key { background: #fdeaea; }
+.absents li b { display: block; font-size: 14px; line-height: 1.2; }
+.absents li small { display: block; font-size: 12px; }
+.abs-st { flex: none; font-size: 11px; font-weight: 800; padding: 3px 7px; border-radius: 8px; color: #fff; }
+.abs-st.inj { background: var(--loss); } .abs-st.susp { background: #7a3fb0; } .abs-st.doubt { background: #d98a1e; }
+.abs-role { flex: none; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
+.abs-role.t { color: var(--loss); }

@@ -26,7 +26,7 @@ eq(b.parseBrief(JSON.stringify({ ...good, pick: "x" }))?.pick, "X", "x minuscule
 eq(b.parseBrief(JSON.stringify({ ...good, confidence: "énorme" }))?.confidence, "moyenne", "confiance inconnue");
 eq(b.parseBrief(JSON.stringify({ ...good, pick: "3" })), null, "choix invalide");
 eq(b.parseBrief(JSON.stringify({ ...good, reasons: [] })), null, "sans raisons");
-eq(b.parseBrief(JSON.stringify({ ...good, reasons: ["1", "2", "3", "4", "5", "6"] })).reasons.length, 4, "4 raisons maximum");
+eq(b.parseBrief(JSON.stringify({ ...good, reasons: ["1", "2", "3", "4", "5", "6"] })).reasons.length, 5, "5 raisons maximum");
 eq(b.parseBrief("pas du json"), null, "texte brut");
 eq(b.parseBrief("{ cassé"), null, "JSON cassé");
 eq(b.parseBrief(JSON.stringify({ ...good, match: "x".repeat(5000) })).match.length, 800, "texte coupé");

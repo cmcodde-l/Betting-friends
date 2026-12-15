@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { callFn } from "../lib/supabase";
 import { loadMatchInfo } from "../lib/data";
 import { fmtOdds, formStats, OUTCOMES, outcomeShort, whenShort } from "../lib/format";
-import type { Book, Brief, Fixture, MatchEvent, Outcome, Result } from "../lib/types";
+import type { Book, Brief, Fixture, MatchContext, MatchEvent, Outcome, Result } from "../lib/types";
 import { Icon, Loading, Sheet } from "./ui";
 import type { LiveForecast } from "../lib/liveModel";
 
@@ -115,6 +115,7 @@ export function MatchInfo({ match, current, locked, live, event, book, onPick, o
                 <p className="caution"><Icon name="flag" size={14} /> {brief.brief.caution}</p>
                 <h4>Le match</h4>
                 <p>{brief.brief.match}</p>
+                {brief.brief.goals && <p className="goals-line"><Icon name="ball" size={14} /> {brief.brief.goals}</p>}
                 <h4>{home}</h4>
                 <p>{brief.brief.home}</p>
                 <h4>{away}</h4>
@@ -123,6 +124,8 @@ export function MatchInfo({ match, current, locked, live, event, book, onPick, o
               </>
             )}
           </section>
+
+          {brief.status === "ok" && <ContextCards brief={brief.brief} home={home} away={away} />}
 
           {!info ? (
             <Loading inline />
@@ -209,5 +212,104 @@ export function MatchInfo({ match, current, locked, live, event, book, onPick, o
         </div>
       )}
     </Sheet>
+  );
+}
+
+const dash = (x: number | null | undefined, d = 1) => (x === null || x === undefined ? "–" : x.toFixed(d).replace(".", ","));
+const pc = (x: number | null | undefined) => (x === null || x === undefined ? "–" : `${x} %`);
+const FORM: Record<string, string> = { W: "V", D: "N", L: "D" };
+
+// Stats chiffrées, face-à-face et absents : données de la source (pas écrites par l'IA)
+function ContextCards({ brief, home, away }: { brief: Brief; home: string; away: string }) {
+  const c = brief.context;
+  if (!c) {
+    return brief.context_note ? (
+      <section className="info-card">
+        <h3>Stats et absents</h3>
+        <p className="muted small">Indisponibles pour ce match ({brief.context_note}). L'analyse repose alors sur la forme et le classement.</p>
+      </section>
+    ) : null;
+  }
+  const h = c.home, a = c.away;
+  const rows: [string, string, string][] = [];
+  if (h && a) {
+    rows.push(
+      ["Matchs joués", String(h.played ?? "–"), String(a.played ?? "–")],
+      ["Buts marqués / match", dash(h.gf, 2), dash(a.gf, 2)],
+      ["Buts encaissés / match", dash(h.ga, 2), dash(a.ga, 2)],
+      [`Marqués ${"dom. / ext."}`, dash(h.venue_gf, 2), dash(a.venue_gf, 2)],
+      [`Encaissés ${"dom. / ext."}`, dash(h.venue_ga, 2), dash(a.venue_ga, 2)],
+      ["Sans encaisser", pc(h.clean_sheets_pct), pc(a.clean_sheets_pct)],
+      ["Sans marquer", pc(h.failed_to_score_pct), pc(a.failed_to_score_pct)],
+    );
+    if (h.formation || a.formation) rows.push(["Schéma habituel", h.formation ?? "–", a.formation ?? "–"]);
+  }
+  const abs = c.absences;
+  const list = (items: NonNullable<MatchContext["absences"]>["home"]) =>
+    items.length === 0 ? (
+      <p className="muted small">Aucun absent signalé.</p>
+    ) : (
+      <ul className="absents">
+        {items.map((x, i) => (
+          <li key={i} className={x.role === "titulaire" ? "key" : ""}>
+            <span className={`abs-st ${x.status === "Suspendu" ? "susp" : x.status === "Incertain" ? "doubt" : "inj"}`}>{x.status}</span>
+            <span className="grow">
+              <b>{x.name}</b>
+              <small className="muted">{[x.position, x.reason].filter(Boolean).join(" · ")}</small>
+            </span>
+            {x.role && <span className={`abs-role ${x.role === "titulaire" ? "t" : ""}`}>{x.role === "titulaire" ? `Titulaire${x.starts !== null ? ` · ${x.starts}` : ""}` : x.role === "rotation" ? "Rotation" : "Peu utilisé"}</span>}
+          </li>
+        ))}
+      </ul>
+    );
+  return (
+    <>
+      {rows.length > 0 && h && a && (
+        <section className="info-card stat-card">
+          <h3>Les chiffres</h3>
+          <div className="stat-head"><span /><b>{home}</b><b>{away}</b></div>
+          {h.form && a.form && (
+            <div className="stat-row">
+              <span>Forme (5 derniers)</span>
+              {[h.form, a.form].map((f, i) => (
+                <span key={i} className="form-dots">{[...f.slice(-5)].map((ch, k) => <i key={k} className={`fd-${ch}`}>{FORM[ch] ?? ch}</i>)}</span>
+              ))}
+            </div>
+          )}
+          {rows.map(([label, x, y]) => (
+            <div key={label} className="stat-row"><span>{label}</span><b>{x}</b><b>{y}</b></div>
+          ))}
+          <p className="muted small">« dom. » = {home} à domicile, « ext. » = {away} à l'extérieur.</p>
+        </section>
+      )}
+      {c.h2h && (
+        <section className="info-card">
+          <h3>Face-à-face</h3>
+          <div className="h2h-bar">
+            <span className="w" style={{ flexGrow: Math.max(c.h2h.home_wins, 0.2) }}>{c.h2h.home_wins}</span>
+            <span className="d" style={{ flexGrow: Math.max(c.h2h.draws, 0.2) }}>{c.h2h.draws}</span>
+            <span className="l" style={{ flexGrow: Math.max(c.h2h.away_wins, 0.2) }}>{c.h2h.away_wins}</span>
+          </div>
+          <p className="muted small">{home} · nuls · {away} — {c.h2h.n} dernier{c.h2h.n > 1 ? "s" : ""} match{c.h2h.n > 1 ? "s" : ""}{c.h2h.avg_goals !== null ? `, ${dash(c.h2h.avg_goals)} buts en moyenne` : ""}.</p>
+          <ul className="h2h-list">
+            {c.h2h.last.slice(0, 4).map((m, i) => <li key={i}><span className="muted">{m.date}</span> {m.home} <b>{m.score}</b> {m.away}</li>)}
+          </ul>
+        </section>
+      )}
+      <section className="info-card">
+        <h3>Absents</h3>
+        {abs === null ? (
+          <p className="muted small">Liste des absents indisponible pour ce match.</p>
+        ) : (
+          <>
+            <h4>{home}</h4>
+            {list(abs.home)}
+            <h4>{away}</h4>
+            {list(abs.away)}
+            <p className="muted small">Les titulaires absents comptent le plus. « Titulaire · n » = nombre de titularisations cette saison.</p>
+          </>
+        )}
+      </section>
+    </>
   );
 }
