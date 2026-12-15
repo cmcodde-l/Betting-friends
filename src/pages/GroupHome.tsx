@@ -85,6 +85,7 @@ export default function GroupHome() {
           <span className="name">{group.name}</span>
           <span className="chev" aria-hidden="true">▾</span>
         </Link>
+        <Link to={`/g/${group.id}/classement`} className="icon-btn" aria-label="Classement du groupe"><Icon name="crown" /></Link>
         <button className="icon-btn people-btn" onClick={() => setSheet("people")} aria-label={`Participants (${members.length})`}><Icon name="users" /><span>{members.length}</span></button>
         <button className="icon-btn" onClick={() => shareInvite(group, toast)} aria-label="Inviter des potes"><Icon name="share" /></button>
         <Link to="/reglages" className="icon-btn" aria-label="Réglages"><Icon name="gear" size={22} /></Link>

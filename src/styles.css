@@ -870,3 +870,24 @@ html:has(.screen.auth) #root { height: auto; }
 .abs-st.inj { background: var(--loss); } .abs-st.susp { background: #7a3fb0; } .abs-st.doubt { background: #d98a1e; }
 .abs-role { flex: none; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
 .abs-role.t { color: var(--loss); }
+
+/* Classement et duel Betsy */
+.duel { background: var(--ink); color: #fff; border-radius: 18px; padding: 16px 18px; margin-bottom: 14px; }
+.duel-head { font-size: 13px; font-weight: 700; opacity: .85; display: flex; align-items: center; gap: 6px; }
+.duel-spark { color: var(--anis); }
+.duel-big { font-size: 44px; line-height: 1.05; font-weight: 800; font-stretch: var(--wide); color: var(--anis); margin-top: 4px; }
+.duel-sub { margin: 2px 0 10px; font-size: 14px; opacity: .9; }
+.duel-line { margin: 0; font-size: 14px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.18); }
+.duel-line.muted { color: rgba(255,255,255,.65); }
+.lb { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lb-row { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 14px; padding: 10px 12px; }
+.lb-row.me { outline: 2px solid var(--anis); }
+.lb-row.betsy { background: var(--ink); color: #fff; }
+.lb-row.betsy .lb-sub { color: rgba(255,255,255,.7); }
+.lb-rank { width: 22px; text-align: center; font-weight: 800; color: var(--ink-3); }
+.lb-betsy { width: 34px; height: 34px; border-radius: 50%; background: var(--anis); color: var(--ink); display: grid; place-items: center; font-size: 16px; font-weight: 800; flex: none; }
+.lb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lb-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-sub { font-size: 12.5px; color: var(--ink-3); }
+.lb-rate { font-size: 20px; font-weight: 800; font-stretch: var(--wide); }
+.lb-note { margin-top: 14px; line-height: 1.4; }
