@@ -241,7 +241,7 @@ export default function TicketPage() {
         <p className="slip-note">
           <span className={`mode-chip ${t.mode}`}>
             <Icon name={t.mode === "closed" ? "lock" : "users"} size={12} />
-            {t.imported ? "Importé : verrouillé" : t.mode === "closed" ? (t.created_by === me ? "Fermé : toi seul choisis" : `Fermé : ${owner.name} choisit`) : "Participatif"}
+            {t.imported ? `Importé : ${owner.name}` : t.mode === "closed" ? `Fermé : ${owner.name}` : "Participatif"}
           </span>
           {summary.status === "open" && summary.lockAt
             ? <>Se verrouille {whenShort(new Date(summary.lockAt).toISOString()).toLowerCase()}, 5 min avant le 1er match.</>
@@ -282,6 +282,7 @@ export default function TicketPage() {
                       book={book}
                       me={me}
                       who={who}
+                      showBy={t.mode !== "closed" && !t.imported}
                       edit={lastEdit(p)}
                       locked={locked}
                       canEdit={canEdit}
@@ -426,11 +427,12 @@ function pickState(p: TicketPick): { text: string; cls: string } {
   return { text: whenShort(p.kickoff), cls: "" };
 }
 
-function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenChange, onChange, onReplace, onRemove, onResult, onVote, onInfo }: {
+function PickRow({ p, book, me, who, showBy, edit, locked, canEdit, brief, open, onOpenChange, onChange, onReplace, onRemove, onResult, onVote, onInfo }: {
   p: TicketPick;
   book: Book;
   me: string;
   who: Who;
+  showBy: boolean;
   edit?: Activity;
   locked: boolean;
   canEdit: boolean;
@@ -516,7 +518,7 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
         )}
         <div className="pr-foot">
           <span className="pr-by">
-            {editText ?? `${by.name} : ${pickLabel(p)}`}
+            {showBy ? editText ?? `${by.name} : ${pickLabel(p)}` : ""}
           </span>
           {brief?.state === "loading" && <span className="brief-chip wait" aria-label="Analyse en cours"><Icon name="spark" size={12} /></span>}
           {brief?.state === "ok" && isOneX2(p) && (
