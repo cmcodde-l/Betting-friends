@@ -4,7 +4,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { loadActivity, loadTicket, seenSwipeHint, useRealtime } from "../lib/data";
 import {
-  BOOKS, bookName, errorText, fmtEuros, fmtOdds, isOneX2, oddOf, OUTCOMES, pickOdd, outcomeShort, parseScore, pickLabel, pickOutlook, STATUS_LABEL, started,
+  BOOKS, untracked, bookName, errorText, fmtEuros, fmtOdds, isOneX2, oddOf, OUTCOMES, pickOdd, outcomeShort, parseScore, pickLabel, pickOutlook, STATUS_LABEL, started,
   ticketSummary, timeAgo, totalOdds, whenShort,
 } from "../lib/format";
 import { type BriefEntry, useBriefs } from "../lib/briefs";
@@ -267,7 +267,7 @@ export default function TicketPage() {
       {tab === "picks" ? (
         <>
           <main className="scroll picks-scroll">
-            {locked && <LiveBoard picks={picks} book={book} briefs={briefs} onOpen={setInfo} />}
+            {locked && picks.some((p) => !untracked(p)) && <LiveBoard picks={picks.filter((p) => !untracked(p))} book={book} briefs={briefs} onOpen={setInfo} />}
             {locked && shownPicks.length > 0 && liveCount > 0 && <h3 className="list-h">Les autres matchs</h3>}
             {picks.length === 0 ? (
               <div className="empty small">
@@ -423,7 +423,7 @@ function pickState(p: TicketPick): { text: string; cls: string } {
   if (p.result === "void") return { text: "Remboursé", cls: "" };
   if (p.status === "live") return { text: `En direct${p.minute ? ` ${p.minute}'` : ""}${p.score ? ` ${p.score}` : ""}`, cls: "live" };
   if (p.status === "ended") return { text: `Terminé${p.score ? ` ${p.score}` : ""}`, cls: "" };
-  if (started(p.kickoff)) return { text: "Commencé", cls: "live" };
+  if (started(p.kickoff) && !untracked(p)) return { text: "Commencé", cls: "live" };
   return { text: whenShort(p.kickoff), cls: "" };
 }
 

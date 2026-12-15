@@ -1,4 +1,4 @@
-import { fmtOdds, isOneX2, outcomeShort, pickLabel, pickOdd, OUTCOMES, parseScore, pickOutlook, started, whenShort } from "../lib/format";
+import { fmtOdds, isOneX2, untracked, outcomeShort, pickLabel, pickOdd, OUTCOMES, parseScore, pickOutlook, started, whenShort } from "../lib/format";
 import type { Book, TicketPick } from "../lib/types";
 import type { BriefEntry } from "../lib/briefs";
 import { forecast } from "../lib/liveModel";
@@ -6,8 +6,8 @@ import { forecast } from "../lib/liveModel";
 // Ticket verrouillé : où en est chaque match, d'un coup d'œil, avec les matchs en direct en grand.
 // En direct : signalé par le bookmaker, ou commencé il y a moins de 3 h sans résultat connu
 export const isLive = (p: TicketPick) =>
-  p.result === "pending" && p.status !== "ended" && (p.status === "live" || (started(p.kickoff) && Date.now() - Date.parse(p.kickoff) < 3 * 3600000));
-const waiting = (p: TicketPick) => p.result === "pending" && !isLive(p) && started(p.kickoff);
+  p.result === "pending" && !untracked(p) && p.status !== "ended" && (p.status === "live" || (started(p.kickoff) && Date.now() - Date.parse(p.kickoff) < 3 * 3600000));
+const waiting = (p: TicketPick) => p.result === "pending" && !untracked(p) && !isLive(p) && started(p.kickoff);
 
 function segment(p: TicketPick): string {
   if (p.result === "won") return "won";

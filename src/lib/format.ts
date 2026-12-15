@@ -56,6 +56,10 @@ export function timeAgo(iso: string): string {
 
 export const started = (iso: string) => Date.parse(iso) <= Date.now();
 
+// Pari importé dont le match est introuvable et sans résultat : on ne sait rien de son déroulement
+export const untracked = (p: { event_id: string; status?: string | null; result: string }) =>
+  p.event_id.startsWith("import:") && p.status !== "live" && p.status !== "ended" && p.result === "pending";
+
 // Pari « résultat du match » (1N2) ? Les autres paris (importés) gardent leur libellé et leur cote.
 export const isOneX2 = (p: { market?: string | null }) => !p.market || p.market === "1x2";
 
