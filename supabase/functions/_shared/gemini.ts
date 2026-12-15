@@ -76,17 +76,24 @@ export const CONTEXT_SHAPE = `{"home":{"form":"WDLWW","played":0,"wins":0,"draws
 export async function callGeminiSearch(user: string): Promise<string> {
   const key = Deno.env.get("GEMINI_API_KEY");
   if (!key) throw new Error("Clé Gemini absente");
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel()}:generateContent`, {
-    method: "POST",
-    headers: { "x-goog-api-key": key, "content-type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: CONTEXT_SYSTEM }] },
-      contents: [{ role: "user", parts: [{ text: `${user}\n\nForme attendue de la réponse (null pour ce qui est introuvable) :\n${CONTEXT_SHAPE}` }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { maxOutputTokens: 3000, temperature: 0.1 },
-    }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error?.message ?? String(res.status));
-  return geminiText(data);
+  // Le quota de la recherche Google est propre à chaque modèle : on essaie d'abord un modèle qui en a un gratuit, puis le modèle des fiches.
+  const models = [...new Set([Deno.env.get("GEMINI_SEARCH_MODEL") ?? "gemini-2.5-flash", "gemini-3-flash", geminiModel()])];
+  let last = "";
+  for (const model of models) {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": key, "content-type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: CONTEXT_SYSTEM }] },
+        contents: [{ role: "user", parts: [{ text: `${user}\n\nForme attendue de la réponse (null pour ce qui est introuvable) :\n${CONTEXT_SHAPE}` }] }],
+        tools: [{ google_search: {} }],
+        generationConfig: { maxOutputTokens: 3000, temperature: 0.1 },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) { const t = geminiText(data); if (t) return t; last = "réponse vide"; continue; }
+    last = `${model} : ${data?.error?.message ?? res.status}`;
+    if (![400, 404, 429].includes(res.status)) break;
+  }
+  throw new Error(last);
 }

@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
       try {
         ctx = parseGeminiContext(await callGeminiSearch(`Match : ${m.home_team} (domicile) – ${m.away_team} (extérieur), ${m.league ?? ""}${m.country ? ` (${m.country})` : ""}, ${day(m.commence_time)}.`));
         if (!ctx) why = "rien de fiable trouvé";
-      } catch (e) { why = errorMessage(e).slice(0, 80); }
+      } catch (e) { why = errorMessage(e).slice(0, 120); }
     } else why = "recherche indisponible";
     const { brief, model } = await writeBrief(`${facts}\n${contextFacts(ctx, m.home_team, m.away_team, why)}`);
     if (!brief) throw new Error("Fiche illisible");
