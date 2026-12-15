@@ -915,3 +915,4 @@ html:has(.screen.auth) #root { height: auto; }
 .grp-name { margin-bottom: 4px; }
 .grp-add { margin-top: 14px; }
 .players.people .icon-btn.small { flex: none; }
+.mode-choice button.on-level { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }

@@ -10,6 +10,7 @@ import { isLive } from "../components/LiveBoard";
 import { useSwipeNav } from "../lib/swipeNav";
 import { InstallBanner } from "../components/Install";
 import ImportTicket from "../components/ImportTicket";
+import BetsyTicket from "../components/BetsyTicket";
 import { useGroup } from "./GroupLayout";
 import { notify } from "../lib/supabase";
 
@@ -36,7 +37,7 @@ export default function GroupHome() {
   const toast = useToast();
   const [tickets, setTickets] = useState<SharedTicket[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<"new" | "import" | "people" | "leave" | "remove" | null>(null);
+  const [sheet, setSheet] = useState<"new" | "import" | "betsy" | "people" | "leave" | "remove" | null>(null);
   const [gname, setGname] = useState("");
   const [addName, setAddName] = useState("");
   const [target, setTarget] = useState<string | null>(null);
@@ -150,6 +151,11 @@ export default function GroupHome() {
               <span className="grow"><b>Fermé</b><small>Toi seul choisis les matchs. Les autres votent, misent et discutent.</small></span>
               <Icon name="chev" size={18} />
             </button>
+            <button onClick={() => setSheet("betsy")} disabled={busy}>
+              <span className="mc-ico"><Icon name="spark" size={22} /></span>
+              <span className="grow"><b>Ticket Betsy</b><small>Une base de combiné proposée par Betsy, selon ton niveau de cote.</small></span>
+              <Icon name="chev" size={18} />
+            </button>
             <button onClick={() => setSheet("import")} disabled={busy}>
               <span className="mc-ico"><Icon name="plus" size={22} /></span>
               <span className="grow"><b>Importer une capture</b><small>Recrée un ticket déjà joué chez ton bookmaker à partir de son image.</small></span>
@@ -158,6 +164,7 @@ export default function GroupHome() {
           </div>
         </Sheet>
       )}
+      {sheet === "betsy" && <BetsyTicket groupId={group.id} me={me} book={book as Book} onClose={() => setSheet(null)} />}
       {sheet === "import" && <ImportTicket groupId={group.id} me={me} onClose={() => setSheet(null)} />}
       {sheet === "leave" && (
         <Sheet title={`Quitter « ${group.name} » ?`} onClose={() => setSheet(null)} top>
