@@ -81,6 +81,7 @@ export type SharedTicket = {
   created_by: string;
   title: string;
   mode: "open" | "closed";
+  imported?: boolean;
   created_at: string;
   updated_at: string;
   shared_picks: TicketPick[];

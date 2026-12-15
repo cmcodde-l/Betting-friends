@@ -115,7 +115,7 @@ export default function Home() {
   const byGroup = useMemo(() => {
     const m = new Map<string, { open: number; last: string | null }>();
     for (const t of tickets ?? []) {
-      const st = ticketSummary(t.shared_picks, book, now).status;
+      const st = ticketSummary(t.shared_picks, book, now, t.imported).status;
       const e = m.get(t.group_id) ?? { open: 0, last: null };
       if (st === "open" || st === "empty") e.open++;
       if (!e.last || t.updated_at > e.last) e.last = t.updated_at;

@@ -87,7 +87,7 @@ export default function TicketPage() {
   }
 
   const picks = t.shared_picks;
-  const summary = ticketSummary(picks, book, now);
+  const summary = ticketSummary(picks, book, now, t.imported);
   const locked = summary.status !== "open" && summary.status !== "empty";
   const owner = who(t.created_by);
   const canEdit = t.mode !== "closed" || t.created_by === me; // ticket fermé : seul le créateur choisit les matchs
@@ -241,7 +241,7 @@ export default function TicketPage() {
         <p className="slip-note">
           <span className={`mode-chip ${t.mode}`}>
             <Icon name={t.mode === "closed" ? "lock" : "users"} size={12} />
-            {t.mode === "closed" ? (t.created_by === me ? "Fermé : toi seul choisis" : `Fermé : ${owner.name} choisit`) : "Participatif"}
+            {t.imported ? "Importé : verrouillé" : t.mode === "closed" ? (t.created_by === me ? "Fermé : toi seul choisis" : `Fermé : ${owner.name} choisit`) : "Participatif"}
           </span>
           {summary.status === "open" && summary.lockAt
             ? <>Se verrouille {whenShort(new Date(summary.lockAt).toISOString()).toLowerCase()}, 5 min avant le 1er match.</>
@@ -590,7 +590,7 @@ function PlayersSheet({ t, members, me, onClose, onPlayed }: {
   onClose: () => void;
   onPlayed: (v: boolean) => void;
 }) {
-  const status = ticketSummary(t.shared_picks, "winamax_fr").status;
+  const status = ticketSummary(t.shared_picks, "winamax_fr", Date.now(), t.imported).status;
   const mine = t.shared_stakes.find((s) => s.user_id === me);
   return (
     <Sheet title="Qui a joué ?" onClose={onClose}>

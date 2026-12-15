@@ -33,8 +33,6 @@ export default function ImportTicket({ groupId, me, onClose }: { groupId: string
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<"pick" | "reading" | "review" | "saving">("pick");
   const [res, setRes] = useState<Result | null>(null);
-  const [on, setOn] = useState<Set<number>>(new Set());
-  const [mode, setMode] = useState<"open" | "closed">("open");
 
   async function onFile(f: File | undefined) {
     if (!f) return;
@@ -42,7 +40,6 @@ export default function ImportTicket({ groupId, me, onClose }: { groupId: string
     try {
       const r = await callFn<Result>("import-ticket", { body: { image: await toJpeg(f), media_type: "image/jpeg" } });
       setRes(r);
-      setOn(new Set(r.selections.flatMap((s, i) => (s.status === "ok" ? [i] : []))));
       setState("review");
     } catch (e) {
       toast(errorText(e));
@@ -51,18 +48,18 @@ export default function ImportTicket({ groupId, me, onClose }: { groupId: string
   }
 
   async function create() {
-    if (!res || on.size === 0) return;
+    if (!res || res.selections.length === 0) return;
     setState("saving");
     const date = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short" });
     const title = `${date.charAt(0).toUpperCase()}${date.slice(1)}`;
-    const { data: t, error } = await supabase.from("shared_tickets").insert({ group_id: groupId, created_by: me, title, mode }).select("id").single();
+    const { data: t, error } = await supabase.from("shared_tickets").insert({ group_id: groupId, created_by: me, title, mode: "closed", imported: true }).select("id").single();
     if (error) {
       toast(errorText(error));
       return setState("review");
     }
     const seen = new Set<string>();
-    const rows = [...on].sort((a, b) => a - b).flatMap((i) => {
-      const s = res.selections[i], e = s.event;
+    const rows = res.selections.flatMap((s) => {
+      const e = s.event;
       // Match du catalogue : mêmes données que l'ajout normal ; sinon pari repris tel quel, résultat à la main
       const id = e ? e.id : `import:${crypto.randomUUID()}`;
       if (seen.has(id)) return [];
@@ -105,38 +102,29 @@ export default function ImportTicket({ groupId, me, onClose }: { groupId: string
         <>
           <p className="muted small" style={{ marginBottom: 10 }}>
             {res.bookmaker ? `Ticket ${res.bookmaker} · ` : ""}{res.selections.length} sélection{res.selections.length > 1 ? "s" : ""} lue{res.selections.length > 1 ? "s" : ""}
-            {res.stake ? ` · mise ${fmtEuros(res.stake)}` : ""}. Vérifie avant de créer.
+            {res.stake ? ` · mise ${fmtEuros(res.stake)}` : ""}. Vérifie puis confirme.
           </p>
           <ul className="imp-list">
-            {res.selections.map((s, i) => {
-              const ok = s.status === "ok";
-              const odd = s.odds;
-              return (
-                <li key={i} className={`imp-row${ok ? "" : " bad"}`}>
-                  <label>
-                    <input type="checkbox" checked={on.has(i)} disabled={!ok} onChange={(e) => setOn((cur) => { const n = new Set(cur); e.target.checked ? n.add(i) : n.delete(i); return n; })} />
-                    <span className="grow">
-                      <b>{s.event ? `${s.event.home_team} – ${s.event.away_team}` : `${s.home} – ${s.away}`}</b>
-                      <small className="muted">
-                        {ok ? (s.market === "1x2" ? `Pronostic ${outcomeShort(s.pick as any)}` : s.label || MARKET_FR[s.market]) : "Déjà commencé ou trop proche du coup d'envoi"}
-                        {ok ? ` · ${whenShort(s.kickoff)}` : ""}
-                      </small>
-                      {ok && <small className="imp-tag">{auto(s) ? "Résultat automatique" : s.matched ? "Résultat à saisir à la main" : "Hors catalogue : résultat à saisir à la main"}</small>}
-                    </span>
-                    {odd && <span className="imp-odds">{fmtOdds(odd)}</span>}
-                  </label>
-                </li>
-              );
-            })}
+            {res.selections.map((s, i) => (
+              <li key={i} className="imp-row">
+                <div className="imp-line">
+                  <span className="grow">
+                    <b>{s.event ? `${s.event.home_team} – ${s.event.away_team}` : `${s.home} – ${s.away}`}</b>
+                    <small className="muted">
+                      {s.market === "1x2" ? `Pronostic ${outcomeShort(s.pick as any)}` : s.label || MARKET_FR[s.market]} · {whenShort(s.kickoff)}
+                    </small>
+                    <small className="imp-tag">{auto(s) ? "Résultat automatique" : s.matched ? "Résultat à saisir à la main" : "Hors catalogue : résultat à saisir à la main"}</small>
+                  </span>
+                  {s.odds && <span className="imp-odds">{fmtOdds(s.odds)}</span>}
+                </div>
+              </li>
+            ))}
           </ul>
-          <div className="filters imp-mode" role="tablist" aria-label="Type de ticket">
-            <button role="tab" aria-selected={mode === "open"} className={mode === "open" ? "on" : ""} onClick={() => setMode("open")}>Participatif</button>
-            <button role="tab" aria-selected={mode === "closed"} className={mode === "closed" ? "on" : ""} onClick={() => setMode("closed")}>Fermé</button>
-          </div>
+          <p className="muted small" style={{ marginBottom: 12 }}>Le ticket sera verrouillé : il est déjà joué chez le bookmaker. Les cotes sont celles du ticket.</p>
           <div className="row-btns">
             <button className="btn ghost" onClick={() => { setRes(null); setState("pick"); }} disabled={state === "saving"}>Autre image</button>
-            <button className="btn primary" disabled={on.size === 0 || state === "saving"} onClick={create}>
-              {state === "saving" ? "Création…" : `Créer (${on.size})`}
+            <button className="btn primary" disabled={state === "saving"} onClick={create}>
+              {state === "saving" ? "Création…" : "Confirmer"}
             </button>
           </div>
         </>

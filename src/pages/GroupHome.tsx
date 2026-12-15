@@ -44,7 +44,7 @@ export default function GroupHome() {
   const [filter, setFilter] = useState<"all" | TicketStatus>(() => (sessionStorage.getItem("app-pari:filter") as any) || "all");
   const me = session!.user.id;
   const book = profile?.bookmaker ?? "winamax_fr";
-  const withStatus = useMemo(() => (tickets ?? []).map((t) => ({ t, s: ticketSummary(t.shared_picks, book) })), [tickets, book]);
+  const withStatus = useMemo(() => (tickets ?? []).map((t) => ({ t, s: ticketSummary(t.shared_picks, book, Date.now(), t.imported) })), [tickets, book]);
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: withStatus.length };
     for (const x of withStatus) c[x.s.status] = (c[x.s.status] ?? 0) + 1;
@@ -205,7 +205,7 @@ export default function GroupHome() {
 
 function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: any; who: (id: string) => { name: string; emoji: string; color: string | null } }) {
   const { profile } = useAuth();
-  const s = ticketSummary(t.shared_picks, book);
+  const s = ticketSummary(t.shared_picks, book, Date.now(), t.imported);
   const mine = t.shared_stakes.find((x) => x.user_id === me);
   const stake = mine ? Number(mine.stake) : Number(profile?.default_stake ?? 10);
   const players = t.shared_stakes.filter((x) => x.played);

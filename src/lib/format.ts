@@ -116,7 +116,7 @@ export function totalOdds(picks: TicketPick[], book: Book): { total: number | nu
   return { total: picks.length && !missing ? Math.round(total * 100) / 100 : null, missing };
 }
 
-export function ticketSummary(picks: TicketPick[], book: Book, now = Date.now()) {
+export function ticketSummary(picks: TicketPick[], book: Book, now = Date.now(), imported = false) {
   const { total, missing } = totalOdds(picks, book);
   const lost = picks.some((p) => p.result === "lost");
   const decided = picks.length > 0 && picks.every((p) => p.result !== "pending");
@@ -124,7 +124,7 @@ export function ticketSummary(picks: TicketPick[], book: Book, now = Date.now())
     picks.length === 0 ? "empty"
     : lost ? "lost"
     : decided && picks.some((p) => p.result === "won") ? "won"
-    : isLocked(picks, now) ? "locked"
+    : imported || isLocked(picks, now) ? "locked"
     : "open";
   return { total, missing, status, lockAt: lockAt(picks) };
 }
