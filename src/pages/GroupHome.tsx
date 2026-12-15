@@ -5,9 +5,8 @@ import { useAuth } from "../lib/auth";
 import { loadTickets, rememberGroup, useRealtime } from "../lib/data";
 import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, timeAgo, whenShort } from "../lib/format";
 import type { Book, SharedTicket } from "../lib/types";
-import { Avatar, BookBadge, Icon, Loading, Sheet, useToast } from "../components/ui";
+import { Avatar, BookBadge, Crumbs, Icon, Loading, Sheet, useToast } from "../components/ui";
 import { isLive } from "../components/LiveBoard";
-import { useSwipeNav } from "../lib/swipeNav";
 import { InstallBanner } from "../components/Install";
 import ImportTicket from "../components/ImportTicket";
 import BetsyTicket from "../components/BetsyTicket";
@@ -41,10 +40,6 @@ export default function GroupHome() {
   const [gname, setGname] = useState("");
   const [addName, setAddName] = useState("");
   const [target, setTarget] = useState<string | null>(null);
-  const screen = useRef<HTMLDivElement>(null);
-  // Glisser l'écran sur le côté ramène à la liste des groupes
-  const toGroups = useCallback(() => nav("/"), [nav]);
-  useSwipeNav(screen, toGroups);
   const [filter, setFilter] = useState<"all" | TicketStatus>(() => (sessionStorage.getItem("app-pari:filter") as any) || "all");
   const me = session!.user.id;
   const isAdmin = members.some((m) => m.id === me && m.role === "admin");
@@ -85,7 +80,8 @@ export default function GroupHome() {
   }
 
   return (
-    <div className="screen" ref={screen}>
+    <div className="screen">
+      <Crumbs items={[{ label: "Mes groupes", to: "/" }]} />
       <header className="bar">
         <Link to="/" className="bar-title" aria-label="Retour à l'accueil et à mes groupes">
           <span className="name">{group.name}</span>

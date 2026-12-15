@@ -9,7 +9,7 @@ import {
 } from "../lib/format";
 import { type BriefEntry, useBriefs } from "../lib/briefs";
 import type { Activity, Book, MatchEvent, Outcome, SharedTicket, TicketPick } from "../lib/types";
-import { Avatar, BookBadge, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
+import { Avatar, BookBadge, Crumbs, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
 import { type SwipeAction, SwipeRow } from "../components/SwipeRow";
 import { MatchPicker } from "../components/MatchPicker";
 import { MatchInfo } from "../components/MatchInfo";
@@ -203,6 +203,7 @@ export default function TicketPage() {
 
   return (
     <div className={`screen ticket-screen ${typing && tab === "chat" ? "typing" : ""}`}>
+      <Crumbs items={[{ label: "Mes groupes", to: "/" }, { label: group.name, to: `/g/${group.id}` }, { label: "Ticket" }]} />
       <header className="bar">
         <Link to={`/g/${group.id}`} className="icon-btn" aria-label="Retour aux tickets"><Icon name="back" /></Link>
         <button className="bar-h1 as-btn" onClick={() => canEdit && setSheet("rename")} aria-label={canEdit ? "Renommer le ticket" : t.title}>

@@ -916,3 +916,11 @@ html:has(.screen.auth) #root { height: auto; }
 .grp-add { margin-top: 14px; }
 .players.people .icon-btn.small { flex: none; }
 .mode-choice button.on-level { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* Fil d'Ariane */
+.crumbs { flex: none; display: flex; align-items: center; gap: 2px; min-height: 26px; padding: 6px 16px 0; font-size: 13px; color: var(--ink-3); overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.crumbs::-webkit-scrollbar { display: none; }
+.crumbs a { color: var(--ink-2); font-weight: 650; padding: 4px 0; }
+.crumbs .sep { margin: 0 6px; opacity: .6; }
+.crumbs [aria-current] { font-weight: 650; overflow: hidden; text-overflow: ellipsis; }
+.ticket-screen.typing .crumbs { display: none; }
