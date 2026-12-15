@@ -75,6 +75,7 @@ export function forecast(p: TicketPick, book: Book): LiveForecast | null {
 
 // Issue réelle d'un match terminé (d'après le score), pour comparer avec l'avis de départ
 export function finalOutcome(p: TicketPick): Outcome | null {
+  if (p.market && p.market !== "1x2") return null;
   if (p.result === "pending" || p.result === "void") return null;
   const sc = parseScore(p.score);
   return sc ? (sc[0] > sc[1] ? "1" : sc[0] < sc[1] ? "2" : "X") : null;

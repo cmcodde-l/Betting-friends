@@ -1,13 +1,13 @@
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../lib/auth";
 import { callFn, notify, supabase } from "../lib/supabase";
 import { errorText, fmtEuros, fmtOdds, outcomeShort, whenShort } from "../lib/format";
 import { Icon, Sheet, useToast } from "./ui";
 
 type Sel = {
-  home: string; away: string; label: string; odds: number | null; pick: "1" | "X" | "2" | null;
-  status: "ok" | "started" | "not_found" | "unsupported";
+  home: string; away: string; label: string; odds: number | null; competition: string | null;
+  market: string; pick: string; line: number | null;
+  status: "ok" | "started"; matched: boolean; kickoff: string;
   event: { id: string; league: string | null; country: string | null; commence_time: string; home_team: string; away_team: string; odds: any } | null;
 };
 type Result = { bookmaker: string | null; stake: number | null; selections: Sel[] };
@@ -23,16 +23,13 @@ async function toJpeg(file: File): Promise<string> {
   return c.toDataURL("image/jpeg", 0.85).split(",")[1];
 }
 
-const WHY: Record<string, string> = {
-  started: "Déjà commencé ou trop proche du coup d'envoi",
-  not_found: "Match introuvable dans l'app",
-  unsupported: "Pari pas repris (seul le résultat 1N2 l'est)",
-};
+const MARKET_FR: Record<string, string> = { "1x2": "Résultat", double_chance: "Double chance", draw_no_bet: "Remboursé si nul", over_under: "Total de buts", btts: "Les deux marquent", correct_score: "Score exact", other: "Autre pari" };
+// Jugé tout seul à la fin du match ? (catalogue + marché connu) Sinon, résultat à saisir à la main.
+const auto = (s: Sel) => s.matched && s.market !== "other";
 
 export default function ImportTicket({ groupId, me, onClose }: { groupId: string; me: string; onClose: () => void }) {
   const nav = useNavigate();
   const toast = useToast();
-  const book = useAuth().profile?.bookmaker ?? "winamax_fr";
   const input = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<"pick" | "reading" | "review" | "saving">("pick");
   const [res, setRes] = useState<Result | null>(null);
@@ -65,10 +62,16 @@ export default function ImportTicket({ groupId, me, onClose }: { groupId: string
     }
     const seen = new Set<string>();
     const rows = [...on].sort((a, b) => a - b).flatMap((i) => {
-      const s = res.selections[i], e = s.event!;
-      if (seen.has(e.id)) return [];
-      seen.add(e.id);
-      return [{ ticket_id: t.id, event_id: e.id, home: e.home_team, away: e.away_team, league: e.league, country: e.country, kickoff: e.commence_time, odds: e.odds, pick: s.pick, result: "pending", added_by: me }];
+      const s = res.selections[i], e = s.event;
+      // Match du catalogue : mêmes données que l'ajout normal ; sinon pari repris tel quel, résultat à la main
+      const id = e ? e.id : `import:${crypto.randomUUID()}`;
+      if (seen.has(id)) return [];
+      seen.add(id);
+      return [{
+        ticket_id: t.id, event_id: id, home: e?.home_team ?? s.home, away: e?.away_team ?? s.away, league: e?.league ?? s.competition, country: e?.country ?? null,
+        kickoff: e?.commence_time ?? s.kickoff, odds: e?.odds ?? {}, pick: s.pick, market: s.market, label: s.label || null, line: s.line, custom_odds: s.odds,
+        result: "pending", added_by: me,
+      }];
     });
     const { error: e2 } = await supabase.from("shared_picks").insert(rows);
     if (e2) {
@@ -89,13 +92,13 @@ export default function ImportTicket({ groupId, me, onClose }: { groupId: string
       {(state === "pick" || state === "reading") && (
         <>
           <p className="muted small" style={{ marginBottom: 12 }}>
-            Choisis la capture ou l'image du pari (Winamax, Betclic, Unibet…). Betsy lit les matchs et recrée le ticket ici, sans tout ressaisir.
+            Choisis la capture ou l'image du pari (Winamax, Betclic, Unibet…). Betsy lit tous les paris du ticket et le recrée ici, sans tout ressaisir.
           </p>
           <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
           <button className="btn primary block big" disabled={state === "reading"} onClick={() => input.current?.click()}>
             {state === "reading" ? "Lecture en cours…" : <><Icon name="plus" /> Choisir une image</>}
           </button>
-          <p className="muted small" style={{ marginTop: 12 }}>Seuls les paris « résultat du match » (1N2) du football sont repris. Tu vérifies tout avant la création.</p>
+          <p className="muted small" style={{ marginTop: 12 }}>Tous les types de paris sont repris. Tu vérifies tout avant la création.</p>
         </>
       )}
       {(state === "review" || state === "saving") && res && (
@@ -107,6 +110,7 @@ export default function ImportTicket({ groupId, me, onClose }: { groupId: string
           <ul className="imp-list">
             {res.selections.map((s, i) => {
               const ok = s.status === "ok";
+              const odd = s.odds;
               return (
                 <li key={i} className={`imp-row${ok ? "" : " bad"}`}>
                   <label>
@@ -114,12 +118,12 @@ export default function ImportTicket({ groupId, me, onClose }: { groupId: string
                     <span className="grow">
                       <b>{s.event ? `${s.event.home_team} – ${s.event.away_team}` : `${s.home} – ${s.away}`}</b>
                       <small className="muted">
-                        {ok && s.event ? `${whenShort(s.event.commence_time)} · ` : ""}
-                        {ok ? `Pronostic ${outcomeShort(s.pick!)}` : WHY[s.status] ?? ""}
-                        {!ok && s.label ? ` (${s.label})` : ""}
+                        {ok ? (s.market === "1x2" ? `Pronostic ${outcomeShort(s.pick as any)}` : s.label || MARKET_FR[s.market]) : "Déjà commencé ou trop proche du coup d'envoi"}
+                        {ok ? ` · ${whenShort(s.kickoff)}` : ""}
                       </small>
+                      {ok && <small className="imp-tag">{auto(s) ? "Résultat automatique" : s.matched ? "Résultat à saisir à la main" : "Hors catalogue : résultat à saisir à la main"}</small>}
                     </span>
-                    {ok && s.event?.odds && <span className="imp-odds">{fmtOdds(s.event.odds?.[book]?.[s.pick!] ?? Object.values<any>(s.event.odds)[0]?.[s.pick!])}</span>}
+                    {odd && <span className="imp-odds">{fmtOdds(odd)}</span>}
                   </label>
                 </li>
               );

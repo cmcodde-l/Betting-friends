@@ -44,7 +44,7 @@ export type Activity = {
   actor: string | null;
   kind: "add" | "change" | "replace" | "remove" | "result";
   label: string;
-  detail: { pick?: Outcome; from_pick?: Outcome; from_label?: string; result?: string; score?: string | null };
+  detail: { bet?: string | null; pick?: Outcome; from_pick?: Outcome; from_label?: string; result?: string; score?: string | null };
   created_at: string;
 };
 
@@ -57,7 +57,11 @@ export type TicketPick = {
   league: string | null;
   country: string | null;
   kickoff: string;
-  pick: Outcome;
+  pick: Outcome; // pour un pari hors 1N2 : code du pari (over, yes, 1X…), voir market
+  market?: string; // 1x2 par défaut
+  label?: string | null; // libellé lu sur le ticket importé (« Plus de 2,5 buts »)
+  line?: number | null;
+  custom_odds?: number | null; // cote lue sur le ticket importé
   odds: OddsByBook;
   result: "pending" | "won" | "lost" | "void";
   status: "prematch" | "live" | "ended";

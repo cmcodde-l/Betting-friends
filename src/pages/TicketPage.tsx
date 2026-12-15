@@ -4,7 +4,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { loadActivity, loadTicket, seenSwipeHint, useRealtime } from "../lib/data";
 import {
-  BOOKS, bookName, errorText, fmtEuros, fmtOdds, oddOf, OUTCOMES, outcomeShort, parseScore, pickLabel, pickOutlook, STATUS_LABEL, started,
+  BOOKS, bookName, errorText, fmtEuros, fmtOdds, isOneX2, oddOf, OUTCOMES, pickOdd, outcomeShort, parseScore, pickLabel, pickOutlook, STATUS_LABEL, started,
   ticketSummary, timeAgo, totalOdds, whenShort,
 } from "../lib/format";
 import { type BriefEntry, useBriefs } from "../lib/briefs";
@@ -492,6 +492,12 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
             <span className={p.pick === "2" ? "chosen" : ""}><em>{p.away}</em>{sc && <b>{sc[1]}</b>}</span>
           </span>
         </button>
+        {!isOneX2(p) ? (
+          <div className="odds3 bet-one" aria-label={`Pari : ${pickLabel(p)}`}>
+            <span className="bet-label">{pickLabel(p)}</span>
+            <b>{fmtOdds(pickOdd(p, book))}</b>
+          </div>
+        ) : (
         <div className="odds3" role="radiogroup" aria-label={`${p.home} – ${p.away}`}>
           {OUTCOMES.map((o) => (
             <button
@@ -507,12 +513,13 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
             </button>
           ))}
         </div>
+        )}
         <div className="pr-foot">
           <span className="pr-by">
             {editText ?? `${by.name} : ${pickLabel(p)}`}
           </span>
           {brief?.state === "loading" && <span className="brief-chip wait" aria-label="Analyse en cours"><Icon name="spark" size={12} /></span>}
-          {brief?.state === "ok" && (
+          {brief?.state === "ok" && isOneX2(p) && (
             <button className={`brief-chip ${brief.brief.pick === p.pick ? "same" : "diff"} ${fin ? (fin === brief.brief.pick ? "right" : "wrong") : ""}`} onClick={onInfo} aria-label={brief.brief.pick === p.pick ? "L'analyse Betsy est du même avis" : "L'analyse Betsy préfère un autre choix"}>
               <Icon name="spark" size={12} /> {outcomeShort(brief.brief.pick)}{fin ? (fin === brief.brief.pick ? " ✓" : " ✗") : ""}
             </button>
@@ -540,7 +547,7 @@ function PickRow({ p, book, me, who, edit, locked, canEdit, brief, open, onOpenC
 function activityText(a: Activity, name: string): string {
   const pick = (o?: Outcome) => (o === "X" ? "nul" : o ?? "");
   switch (a.kind) {
-    case "add": return `${name} a ajouté ${a.label} (${pick(a.detail.pick)})`;
+    case "add": return `${name} a ajouté ${a.label} (${a.detail.bet || pick(a.detail.pick)})`;
     case "change": return `${name} a changé ${a.label} : ${pick(a.detail.from_pick)} → ${pick(a.detail.pick)}`;
     case "replace": return `${name} a remplacé ${a.detail.from_label} par ${a.label} (${pick(a.detail.pick)})`;
     case "remove": return `${name} a retiré ${a.label}`;

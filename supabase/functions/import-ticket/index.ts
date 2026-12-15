@@ -5,6 +5,8 @@ import { admin, errorMessage, json, preflight, requireUser } from "../_shared/ht
 import { geminiBodies, geminiModel, geminiText, hasGeminiKey } from "../_shared/gemini.ts";
 import { similarity, variantOf } from "../_shared/teams.ts";
 
+const MARKETS = ["1x2", "double_chance", "draw_no_bet", "over_under", "btts", "correct_score", "other"];
+
 const SCHEMA = {
   type: "object",
   properties: {
@@ -16,13 +18,15 @@ const SCHEMA = {
       items: {
         type: "object",
         properties: {
-          home: { type: "string", description: "Équipe à domicile (la première), telle qu'affichée" },
-          away: { type: "string", description: "Équipe à l'extérieur (la seconde)" },
+          home: { type: "string", description: "Équipe ou joueur à gauche / à domicile, tel qu'affiché" },
+          away: { type: "string", description: "Équipe ou joueur à droite / à l'extérieur" },
+          competition: { type: "string", description: "Compétition si affichée, sinon vide" },
           date: { type: "string", description: "Date AAAA-MM-JJ si lisible ou déductible, sinon vide" },
           time: { type: "string", description: "Heure HH:MM si affichée, sinon vide" },
-          market: { type: "string", enum: ["1x2", "other"], description: "1x2 = résultat du match (victoire domicile, nul, victoire extérieur). other = tout le reste (buts, buteur, double chance, handicap, mi-temps, score exact, tennis, etc.)" },
-          pick: { type: "string", enum: ["1", "X", "2", ""], description: "Pour 1x2 : 1 victoire de home, X nul, 2 victoire de away. Vide sinon." },
-          label: { type: "string", description: "Le pari en français court, tel qu'affiché (ex. « Plus de 2,5 buts »)" },
+          market: { type: "string", enum: MARKETS, description: "1x2 = résultat du match ; double_chance ; draw_no_bet (remboursé si nul) ; over_under = total de buts du match entier ; btts = les deux équipes marquent ; correct_score = score exact ; other = tout le reste (buteur, handicap, mi-temps, corners, cartons, total d'une équipe, tennis…)" },
+          pick: { type: "string", description: "1x2 : 1, X ou 2 (1 = victoire de home). double_chance : 1X, X2 ou 12. draw_no_bet : 1 ou 2. over_under : over ou under. btts : yes ou no. correct_score : D-E (buts home-away). other : vide." },
+          line: { type: "number", description: "Ligne du plus/moins (ex. 2.5), 0 sinon" },
+          label: { type: "string", description: "Le pari en français court, tel qu'affiché (ex. « Plus de 2,5 buts », « Mbappé buteur »)" },
           odds: { type: "number", description: "Cote de la sélection, 0 si illisible" },
         },
         required: ["home", "away", "market", "label"],
@@ -35,8 +39,47 @@ const SCHEMA = {
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 
 const SYSTEM = `Tu lis la capture d'écran d'un ticket de paris sportifs. Nous sommes le ${today()} (heure de Paris) : convertis « Aujourd'hui », « Demain » ou « Dim. 14 déc. » en date AAAA-MM-JJ.
-Pour chaque sélection, recopie les deux équipes dans l'ordre affiché. Marque market = "1x2" UNIQUEMENT pour le pari « résultat du match » ; tout le reste est "other".
+Reprends TOUTES les sélections du ticket, quel que soit le type de pari. Recopie les deux équipes (ou joueurs) dans l'ordre affiché et choisis le marché le plus précis.
 N'invente rien : laisse vide ou 0 ce qui n'est pas lisible.`;
+
+// Heure de Paris (date AAAA-MM-JJ + HH:MM) → instant UTC, en tenant compte de l'heure d'été
+function parisToMs(date: string, time: string): number {
+  const guess = Date.parse(`${date}T${time}:00Z`);
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Paris", hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(guess));
+  const g = (t: string) => Number(parts.find((p) => p.type === t)!.value);
+  return guess - (Date.UTC(g("year"), g("month") - 1, g("day"), g("hour") % 24, g("minute")) - guess);
+}
+
+// Le pari, normalisé selon son marché ; un marché mal lu devient « other » (jugé à la main)
+function cleanBet(s: any): { market: string; pick: string; line: number | null } {
+  let market = MARKETS.includes(s.market) ? s.market : "other";
+  let pick = String(s.pick ?? "").trim();
+  const line = Number(s.line) > 0 ? Number(s.line) : null;
+  const up = pick.toUpperCase();
+  if (market === "1x2") pick = up === "N" ? "X" : up;
+  else if (market === "double_chance") pick = up === "X1" ? "1X" : up === "2X" ? "X2" : up === "21" ? "12" : up;
+  else if (market === "draw_no_bet") pick = up;
+  else if (market === "over_under") pick = pick.toLowerCase();
+  else if (market === "btts") pick = pick.toLowerCase();
+  else if (market === "correct_score") pick = pick.replace(/[:\s]/g, "-");
+  const ok =
+    (market === "1x2" && ["1", "X", "2"].includes(pick)) ||
+    (market === "double_chance" && ["1X", "X2", "12"].includes(pick)) ||
+    (market === "draw_no_bet" && ["1", "2"].includes(pick)) ||
+    (market === "over_under" && ["over", "under"].includes(pick) && line !== null) ||
+    (market === "btts" && ["yes", "no"].includes(pick)) ||
+    (market === "correct_score" && /^\d+-\d+$/.test(pick));
+  if (!ok) { market = "other"; pick = "other"; }
+  return { market, pick, line: market === "over_under" ? line : null };
+}
+
+// Les équipes sont dans l'ordre inverse du catalogue : on inverse aussi le pari
+function swapBet(market: string, pick: string): string {
+  if (market === "1x2" || market === "draw_no_bet") return pick === "1" ? "2" : pick === "2" ? "1" : pick;
+  if (market === "double_chance") return pick === "1X" ? "X2" : pick === "X2" ? "1X" : pick;
+  if (market === "correct_score") return pick.split("-").reverse().join("-");
+  return pick;
+}
 
 async function readImage(image: string, mime: string): Promise<any> {
   const key = Deno.env.get("GEMINI_API_KEY")!;
@@ -88,28 +131,31 @@ Deno.serve(async (req) => {
     const list = events ?? [];
 
     const selections = t.selections.slice(0, 30).map((s: any) => {
-      const base = { home: String(s.home ?? ""), away: String(s.away ?? ""), label: String(s.label ?? ""), odds: Number(s.odds) > 1 ? Number(s.odds) : null };
-      if (s.market !== "1x2" || !["1", "X", "2"].includes(s.pick)) return { ...base, status: "unsupported", pick: null, event: null };
-      const when = s.date ? Date.parse(`${s.date}T${/^\d\d:\d\d$/.test(s.time ?? "") ? s.time : "12:00"}:00+01:00`) : NaN;
+      const bet = cleanBet(s);
+      const base = { home: String(s.home ?? "").slice(0, 80), away: String(s.away ?? "").slice(0, 80), label: String(s.label ?? "").slice(0, 140), odds: Number(s.odds) > 1 ? Number(s.odds) : null, competition: String(s.competition ?? "").slice(0, 80) || null, ...bet };
+      // Heure du match lue sur le ticket (à défaut : aujourd'hui 20h)
+      const day = /^\d{4}-\d\d-\d\d$/.test(s.date ?? "") ? s.date : today();
+      const when = parisToMs(day, /^\d\d:\d\d$/.test(s.time ?? "") ? s.time : "20:00");
+      const hasTime = /^\d{4}-\d\d-\d\d$/.test(s.date ?? "");
       let best: any = null, bestScore = 0, swapped = false;
       for (const e of list) {
-        // Équipe réserve, jeunes ou féminine : pas la même que l'équipe première
         const okD = variantOf(e.home_team) === variantOf(base.home) && variantOf(e.away_team) === variantOf(base.away);
         const okR = variantOf(e.home_team) === variantOf(base.away) && variantOf(e.away_team) === variantOf(base.home);
         const direct = okD ? (similarity(base.home, e.home_team) + similarity(base.away, e.away_team)) / 2 : 0;
         const rev = okR ? (similarity(base.home, e.away_team) + similarity(base.away, e.home_team)) / 2 : 0;
         const sc = Math.max(direct, rev);
         if (sc < 0.6) continue;
-        // La date lue départage deux matchs entre les mêmes équipes
-        const near = Number.isFinite(when) ? Math.abs(Date.parse(e.commence_time) - when) <= 30 * 3600000 : true;
+        const near = hasTime ? Math.abs(Date.parse(e.commence_time) - when) <= 30 * 3600000 : true;
         const total = sc + (near ? 0.2 : -0.3);
         if (total > bestScore) { best = e; bestScore = total; swapped = rev > direct; }
       }
-      if (!best || bestScore < 0.6) return { ...base, status: "not_found", pick: s.pick, event: null };
-      // Si l'ordre est inversé sur l'image, le 1 et le 2 le sont aussi
-      const pick = swapped ? (s.pick === "1" ? "2" : s.pick === "2" ? "1" : "X") : s.pick;
-      const started = Date.parse(best.commence_time) - 5 * 60000 < now;
-      return { ...base, status: started ? "started" : "ok", pick, event: best };
+      if (best && bestScore >= 0.6) {
+        const pick = swapped ? swapBet(bet.market, bet.pick) : bet.pick;
+        const started = Date.parse(best.commence_time) - 5 * 60000 < now;
+        return { ...base, pick, status: started ? "started" : "ok", matched: true, kickoff: best.commence_time, event: best };
+      }
+      // Hors catalogue : le pari est repris tel quel et se juge à la main
+      return { ...base, status: when - 5 * 60000 < now ? "started" : "ok", matched: false, kickoff: new Date(when).toISOString(), event: null };
     });
     return json({ bookmaker: t.bookmaker || null, stake: Number(t.stake) > 0 ? Number(t.stake) : null, selections });
   } catch (e) {

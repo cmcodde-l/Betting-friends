@@ -56,8 +56,15 @@ export function timeAgo(iso: string): string {
 
 export const started = (iso: string) => Date.parse(iso) <= Date.now();
 
-export const pickLabel = (p: { pick: Outcome; home: string; away: string }) =>
-  p.pick === "1" ? p.home : p.pick === "2" ? p.away : "Match nul";
+// Pari « résultat du match » (1N2) ? Les autres paris (importés) gardent leur libellé et leur cote.
+export const isOneX2 = (p: { market?: string | null }) => !p.market || p.market === "1x2";
+
+export const pickLabel = (p: { pick: Outcome; home: string; away: string; market?: string | null; label?: string | null }) =>
+  !isOneX2(p) ? p.label || "Pari" : p.pick === "1" ? p.home : p.pick === "2" ? p.away : "Match nul";
+
+// Cote du pari : celle lue sur le ticket importé, sinon celle du bookmaker choisi
+export const pickOdd = (p: TicketPick, book: Book): number | null =>
+  p.custom_odds ?? (isOneX2(p) ? oddOf(p.odds, book, p.pick) : null);
 
 // Score « 2:1 » ou « 2-1 » → [domicile, extérieur]
 export function parseScore(s: string | null | undefined): [number, number] | null {
@@ -66,7 +73,8 @@ export function parseScore(s: string | null | undefined): [number, number] | nul
 }
 
 // Le choix tient-il au score actuel ? (null hors match en cours ou sans score)
-export function pickOutlook(p: { status: string; score: string | null; pick: Outcome; result: string }): "ok" | "ko" | null {
+export function pickOutlook(p: { status: string; score: string | null; pick: Outcome; result: string; market?: string | null }): "ok" | "ko" | null {
+  if (!isOneX2(p)) return null;
   if (p.status !== "live" || p.result !== "pending") return null;
   const sc = parseScore(p.score);
   if (!sc) return null;
@@ -101,7 +109,7 @@ export function totalOdds(picks: TicketPick[], book: Book): { total: number | nu
   let missing = 0;
   for (const p of picks) {
     if (p.result === "void") continue;
-    const o = oddOf(p.odds, book, p.pick);
+    const o = pickOdd(p, book);
     if (o) total *= o;
     else missing++;
   }

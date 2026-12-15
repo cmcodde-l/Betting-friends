@@ -1,4 +1,4 @@
-import { fmtOdds, oddOf, outcomeShort, OUTCOMES, parseScore, pickOutlook, started, whenShort } from "../lib/format";
+import { fmtOdds, isOneX2, outcomeShort, pickLabel, pickOdd, OUTCOMES, parseScore, pickOutlook, started, whenShort } from "../lib/format";
 import type { Book, TicketPick } from "../lib/types";
 import type { BriefEntry } from "../lib/briefs";
 import { forecast } from "../lib/liveModel";
@@ -46,9 +46,10 @@ export function LiveBoard({ picks, book, briefs, onOpen }: { picks: TicketPick[]
         const out = pickOutlook(p);
         const min = p.minute ?? null;
         const pct = min === null ? 0 : Math.max(2, Math.min(100, (min / 90) * 100));
-        const f = forecast(p, book);
+        const one = isOneX2(p);
+        const f = one ? forecast(p, book) : null;
         const be = briefs?.get(p.event_id);
-        const betsy = be?.state === "ok" ? be.brief.pick : null;
+        const betsy = one && be?.state === "ok" ? be.brief.pick : null;
         const top = f?.scores[0];
         return (
           <button key={p.id} className={`live-card ${out ?? ""}`} onClick={() => onOpen(p)}>
@@ -56,7 +57,7 @@ export function LiveBoard({ picks, book, briefs, onOpen }: { picks: TicketPick[]
             <span className="lc-top">
               <span className="lc-tag"><span className="live-dot" /> {min === null ? "En cours" : min > 90 ? `90+${min - 90}'` : `${min}'`}</span>
               <span className="lc-league">{p.league}</span>
-              <span className={`lc-mine ${out ?? ""}`}>Mon choix {outcomeShort(p.pick)} · {fmtOdds(oddOf(p.odds, book, p.pick))}</span>
+              <span className={`lc-mine ${out ?? ""}`}>{one ? `Mon choix ${outcomeShort(p.pick)}` : `Mon pari : ${pickLabel(p)}`} · {fmtOdds(pickOdd(p, book))}</span>
             </span>
             <span className="lc-score">
               <span className={`lc-team ${p.pick === "1" ? "chosen" : ""}`}>{p.home}</span>
@@ -77,7 +78,7 @@ export function LiveBoard({ picks, book, briefs, onOpen }: { picks: TicketPick[]
                   {betsy && <span className="lc-betsy">✦ Betsy avait dit {outcomeShort(betsy)}</span>}
                 </span>
               </>
-            ) : betsy ? (
+            ) : !one ? null : betsy ? (
               <span className="lc-foot"><span className="muted-on-dark">Probabilités indisponibles (cotes manquantes)</span><span className="lc-betsy">✦ Betsy avait dit {outcomeShort(betsy)}</span></span>
             ) : null}
           </button>
