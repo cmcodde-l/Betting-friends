@@ -9,6 +9,7 @@ import { Avatar, BookBadge, Icon, Loading, Sheet, useToast } from "../components
 import { isLive } from "../components/LiveBoard";
 import { useSwipeNav } from "../lib/swipeNav";
 import { InstallBanner } from "../components/Install";
+import ImportTicket from "../components/ImportTicket";
 import { useGroup } from "./GroupLayout";
 import { notify } from "../lib/supabase";
 
@@ -35,7 +36,7 @@ export default function GroupHome() {
   const toast = useToast();
   const [tickets, setTickets] = useState<SharedTicket[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sheet, setSheet] = useState<"new" | "people" | "leave" | null>(null);
+  const [sheet, setSheet] = useState<"new" | "import" | "people" | "leave" | null>(null);
   const screen = useRef<HTMLDivElement>(null);
   // Glisser l'écran sur le côté ramène à la liste des groupes
   const toGroups = useCallback(() => nav("/"), [nav]);
@@ -146,9 +147,15 @@ export default function GroupHome() {
               <span className="grow"><b>Fermé</b><small>Toi seul choisis les matchs. Les autres votent, misent et discutent.</small></span>
               <Icon name="chev" size={18} />
             </button>
+            <button onClick={() => setSheet("import")} disabled={busy}>
+              <span className="mc-ico"><Icon name="plus" size={22} /></span>
+              <span className="grow"><b>Importer une capture</b><small>Recrée un ticket déjà joué chez ton bookmaker à partir de son image.</small></span>
+              <Icon name="chev" size={18} />
+            </button>
           </div>
         </Sheet>
       )}
+      {sheet === "import" && <ImportTicket groupId={group.id} me={me} onClose={() => setSheet(null)} />}
       {sheet === "leave" && (
         <Sheet title={`Quitter « ${group.name} » ?`} onClose={() => setSheet(null)} top>
           <p className="muted">
