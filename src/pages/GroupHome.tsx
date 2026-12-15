@@ -82,10 +82,8 @@ export default function GroupHome() {
   return (
     <div className="screen">
       <header className="bar">
-        <Link to="/" className="bar-title" aria-label="Retour à l'accueil et à mes groupes">
-          <span className="name">{group.name}</span>
-          <span className="chev" aria-hidden="true">▾</span>
-        </Link>
+        <Link to="/" className="back-crumb" aria-label="Retour à mes groupes"><Icon name="back" size={18} /><span>Groupes</span></Link>
+        <h1 className="bar-title"><span className="name">{group.name}</span></h1>
         <Link to={`/g/${group.id}/classement`} className="icon-btn" aria-label="Classement du groupe"><Icon name="crown" /></Link>
         <button className="icon-btn" onClick={() => { setGname(group.name); setAddName(""); setSheet("people"); }} aria-label="Réglages du groupe"><Icon name="gear" size={22} /></button>
         <Link to="/reglages" className="icon-btn" aria-label="Mon compte"><Icon name="user" size={22} /></Link>
