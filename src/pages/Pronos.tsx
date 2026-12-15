@@ -30,6 +30,7 @@ export default function Pronos() {
   const [sheet, setSheet] = useState<"groups" | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [evs, setEvs] = useState<Map<string, MatchEvent> | null>(null);
+  const [odds, setOdds] = useState<Map<string, MatchEvent["odds"]>>(new Map());
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const nav = useNavigate();
@@ -45,7 +46,12 @@ export default function Pronos() {
         supabase.from("model_notes").select("text").order("id", { ascending: false }).limit(1),
       ]);
       if (a.error) throw a.error;
-      setNext((a.data ?? []) as Prono[]);
+      const list = (a.data ?? []) as Prono[];
+      setNext(list);
+      if (list.length) {
+        const { data: oe } = await supabase.from("odds_events").select("id, odds").in("id", list.map((p) => p.event_id));
+        setOdds(new Map(((oe ?? []) as { id: string; odds: MatchEvent["odds"] }[]).map((x) => [x.id, x.odds])));
+      }
       setDone((b.data ?? []) as Prono[]);
       setStats((c.data ?? null) as ModelStats | null);
       setNotes(d.data?.[0]?.text ?? null);
@@ -156,7 +162,7 @@ export default function Pronos() {
             <section key={label}>
               <h3 className="list-h">{label}</h3>
               <ul className="pn-list">
-                {list.map((p) => <PronoCard key={p.event_id} p={p} open={open === p.event_id} onToggle={() => setOpen(open === p.event_id ? null : p.event_id)} checked={sel.has(p.event_id) && lockable(p)} canCheck={lockable(p)} onCheck={() => toggle(p.event_id)} />)}
+                {list.map((p) => <PronoCard key={p.event_id} p={p} open={open === p.event_id} onToggle={() => setOpen(open === p.event_id ? null : p.event_id)} checked={sel.has(p.event_id) && lockable(p)} odds={odds.get(p.event_id)} book={book} canCheck={lockable(p)} onCheck={() => toggle(p.event_id)} />)}
               </ul>
             </section>
           ))}
@@ -233,7 +239,7 @@ export default function Pronos() {
   );
 }
 
-function PronoCard({ p, open, onToggle, checked, canCheck, onCheck }: { p: Prono; open: boolean; onToggle: () => void; checked: boolean; canCheck: boolean; onCheck: () => void }) {
+function PronoCard({ p, open, onToggle, checked, canCheck, onCheck, odds, book }: { odds?: MatchEvent["odds"]; book: Book; p: Prono; open: boolean; onToggle: () => void; checked: boolean; canCheck: boolean; onCheck: () => void }) {
   const probs: [Outcome, number][] = [["1", p.p1], ["X", p.px], ["2", p.p2]];
   const live = Date.parse(p.kickoff) <= Date.now();
   return (
@@ -250,7 +256,7 @@ function PronoCard({ p, open, onToggle, checked, canCheck, onCheck }: { p: Prono
         <div className="pn-teams"><span>{p.home}</span><i>–</i><span>{p.away}</span></div>
         <div className="pn-bar" role="img" aria-label={`Domicile ${pc(p.p1)}, nul ${pc(p.px)}, extérieur ${pc(p.p2)}`}>
           {probs.map(([o, v]) => (
-            <span key={o} className={`seg ${p.pick === o ? "top" : ""}`} style={{ flexGrow: Math.max(v, 0.12) }}><small>{outcomeShort(o)}</small><b>{pc(v)}</b></span>
+            <span key={o} className={`seg ${p.pick === o ? "top" : ""}`} style={{ flexGrow: Math.max(v, 0.12) }}><small>{outcomeShort(o)}{(oddOf(odds, book, o) ?? p.market?.odds?.[o]) ? ` · ${fmtOdds(oddOf(odds, book, o) ?? p.market?.odds?.[o])}` : ""}</small><b>{pc(v)}</b></span>
           ))}
         </div>
         {p.market && <p className="pn-mk">Bookmaker : {outcomeShort(p.market_pick as Outcome)} ({pc(Math.max(p.market.p1, p.market.px, p.market.p2))}){p.market_pick === p.pick ? " · même avis" : " · avis différent"}</p>}
