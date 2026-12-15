@@ -38,7 +38,7 @@ export default function Pronos() {
 
   const load = useCallback(async () => {
     try {
-      const since = new Date(Date.now() - 3 * 3600000).toISOString(); // un match en cours reste visible
+      const since = new Date().toISOString(); // seulement les matchs à venir ; les autres restent en base pour le bilan
       const [a, b, c, d] = await Promise.all([
         supabase.from("model_predictions").select("*").is("outcome", null).gt("kickoff", since).order("kickoff").limit(200),
         supabase.from("model_predictions").select("*").not("outcome", "is", null).order("settled_at", { ascending: false }).limit(60),
@@ -119,7 +119,7 @@ export default function Pronos() {
     setRefreshing(false);
   }
 
-  const shown = useMemo(() => (next ?? []).filter((p) => !strong || p.confidence === "forte"), [next, strong]);
+  const shown = useMemo(() => (next ?? []).filter((p) => Date.parse(p.kickoff) > Date.now() && (!strong || p.confidence === "forte")), [next, strong]);
   const byDay = useMemo(() => {
     const m = new Map<string, Prono[]>();
     for (const p of shown) {
@@ -139,7 +139,7 @@ export default function Pronos() {
       </header>
       <div className="tabs-wrap">
         <Segmented value={tab} onChange={setTab} options={[
-          { value: "next", label: <>À venir <span className="count">{next.length}</span></> },
+          { value: "next", label: <>À venir <span className="count">{next.filter((p) => Date.parse(p.kickoff) > Date.now()).length}</span></> },
           { value: "stats", label: "Bilan" },
           { value: "done", label: <>Résultats <span className="count">{done.length}</span></> },
         ]} />
@@ -156,7 +156,7 @@ export default function Pronos() {
             <button className="pn-refresh" onClick={refresh} disabled={refreshing}>{refreshing ? "Analyse en cours…" : "Actualiser"}</button>
           </div>
           {byDay.length === 0 && (
-            <div className="empty small"><p>{next.length === 0 ? "Aucun prono pour l'instant. Betsy en prépare de nouveaux toutes les 2 heures." : "Aucun prono avec une confiance forte pour le moment."}</p></div>
+            <div className="empty small"><p>{!next.some((p) => Date.parse(p.kickoff) > Date.now()) ? "Aucun prono pour l'instant. Betsy en prépare de nouveaux toutes les 2 heures." : "Aucun prono avec une confiance forte pour le moment."}</p></div>
           )}
           {byDay.map(([label, list]) => (
             <section key={label}>
