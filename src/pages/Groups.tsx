@@ -186,6 +186,12 @@ export default function Home() {
           <Loading />
         ) : (
           <>
+            <Link to="/pronos" className="pronos-card">
+              <span className="mc-ico"><Icon name="spark" size={22} /></span>
+              <span className="grow"><b>Mes pronos</b><small>Les pronostics de Betsy, leur réussite et ce qu'elle apprend de ses erreurs.</small></span>
+              <Icon name="chev" size={18} />
+            </Link>
+
             <section className="home-sec">
               <h2 className="sec-h">Mes groupes</h2>
               {groups.length === 0 ? (

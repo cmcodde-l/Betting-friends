@@ -12,6 +12,7 @@ import Leaderboard from "./pages/Leaderboard";
 
 const TicketPage = lazy(() => import("./pages/TicketPage"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Pronos = lazy(() => import("./pages/Pronos"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -55,6 +56,7 @@ export default function App() {
               <Route path="/rejoindre/:code" element={<Join />} />
               <Route path="/" element={<RequireAuth><Groups /></RequireAuth>} />
               <Route path="/groupes" element={<RequireAuth><Groups /></RequireAuth>} />
+              <Route path="/pronos" element={<RequireAuth><Pronos /></RequireAuth>} />
               <Route path="/reglages" element={<RequireAuth><Settings /></RequireAuth>} />
               <Route path="/profil" element={<Navigate to="/reglages" replace />} />
               <Route path="/g/:gid" element={<RequireAuth><GroupLayout /></RequireAuth>}>
