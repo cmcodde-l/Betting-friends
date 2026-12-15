@@ -244,10 +244,10 @@ export default function TicketPage() {
             {t.imported ? `Importé : ${owner.name}` : t.mode === "closed" ? `Fermé : ${owner.name}` : "Participatif"}
           </span>
           {summary.status === "open" && summary.lockAt
-            ? <>Verrouillage {whenShort(new Date(summary.lockAt).toISOString()).toLowerCase()}</>
+            ? <>Limite : {whenShort(new Date(summary.lockAt).toISOString()).toLowerCase()}</>
             : summary.status === "locked"
               ? null
-              : summary.status === "empty" ? (canEdit ? "Ajoute des matchs : le ticket se verrouille 5 min avant le premier." : `${owner.name} n'a pas encore ajouté de match.`)
+              : summary.status === "empty" ? (canEdit ? "Ajoute des matchs" : "Aucun match")
               : null}
           {summary.missing > 0 && ` ${summary.missing} match${summary.missing > 1 ? "s" : ""} sans cote chez ${bookName(book)}.`}
         </p>
