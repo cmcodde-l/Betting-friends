@@ -5,6 +5,12 @@ import { plain } from "./format";
 
 const TICKET_SELECT = "*, shared_picks(*, shared_pick_votes(*)), shared_stakes(*), shared_reactions(*), messages(count)";
 const byKickoff = (t: SharedTicket) => {
+  // Un état « en direct » ou « terminé » pour un match qui n'a pas commencé est faux (match reporté, donnée de la veille…)
+  for (const p of t.shared_picks ?? []) {
+    if (p.result === "pending" && (p.status === "live" || p.status === "ended") && Date.parse(p.kickoff) > Date.now() + 15 * 60000) {
+      p.status = "prematch"; p.score = null; p.minute = null;
+    }
+  }
   t.shared_picks?.sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.created_at.localeCompare(b.created_at));
   return t;
 };
