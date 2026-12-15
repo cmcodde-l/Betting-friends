@@ -9,7 +9,6 @@ import Groups from "./pages/Groups";
 import GroupLayout from "./pages/GroupLayout";
 import GroupHome from "./pages/GroupHome";
 import Leaderboard from "./pages/Leaderboard";
-import GroupChat from "./pages/GroupChat";
 
 const TicketPage = lazy(() => import("./pages/TicketPage"));
 const Settings = lazy(() => import("./pages/Settings"));
@@ -63,7 +62,6 @@ export default function App() {
               <Route path="/g/:gid" element={<RequireAuth><GroupLayout /></RequireAuth>}>
                 <Route index element={<GroupHome />} />
                 <Route path="classement" element={<Leaderboard />} />
-                <Route path="chat" element={<GroupChat />} />
                 <Route path="t/:tid" element={<TicketPage />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />

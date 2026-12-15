@@ -21,6 +21,7 @@ export function Chat({ ticketId, groupId, me, who, onCount, onTyping }: {
   const [sending, setSending] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const pinUntil = useRef(0); // pendant l'ouverture du clavier, on reste collé aux derniers messages
   const input = useRef<HTMLTextAreaElement>(null);
   const [reads, setReads] = useState<Record<string, string>>({});
   const [menu, setMenu] = useState<Message | null>(null);
@@ -76,17 +77,26 @@ export function Chat({ ticketId, groupId, me, who, onCount, onTyping }: {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
-  // Le clavier mobile réduit l'écran : on garde le dernier message visible
+  // Le clavier mobile réduit l'écran : on garde les derniers messages visibles, sans que la page ne saute
+  const pin = useCallback(() => {
+    const el = scroller.current;
+    if (el && (stick.current || Date.now() < pinUntil.current)) el.scrollTop = el.scrollHeight;
+    if (Date.now() < pinUntil.current) window.scrollTo(0, 0);
+  }, []);
   useEffect(() => {
     const vv = window.visualViewport;
-    if (!vv) return;
-    const onResize = () => {
-      const el = scroller.current;
-      if (el && stick.current) el.scrollTop = el.scrollHeight;
-    };
-    vv.addEventListener("resize", onResize);
-    return () => vv.removeEventListener("resize", onResize);
-  }, []);
+    vv?.addEventListener("resize", pin);
+    vv?.addEventListener("scroll", pin);
+    const ro = typeof ResizeObserver !== "undefined" && scroller.current ? new ResizeObserver(pin) : null;
+    if (ro && scroller.current) ro.observe(scroller.current);
+    return () => { vv?.removeEventListener("resize", pin); vv?.removeEventListener("scroll", pin); ro?.disconnect(); };
+  }, [pin]);
+  function onInputFocus() {
+    stick.current = true;
+    pinUntil.current = Date.now() + 1200;
+    [0, 60, 160, 320, 520, 800, 1100].forEach((t) => window.setTimeout(pin, t));
+    onTyping?.(true);
+  }
 
   async function send(e?: React.FormEvent) {
     e?.preventDefault();
@@ -149,6 +159,7 @@ export function Chat({ ticketId, groupId, me, who, onCount, onTyping }: {
         className="scroll chat-scroll"
         ref={scroller}
         onScroll={(e) => {
+          if (Date.now() < pinUntil.current) return;
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
         }}
@@ -199,7 +210,7 @@ export function Chat({ ticketId, groupId, me, who, onCount, onTyping }: {
           maxLength={1000}
           placeholder={editing ? "Modifie ton message…" : "Écris un message…"}
           aria-label="Message"
-          onFocus={() => onTyping?.(true)}
+          onFocus={onInputFocus}
           onBlur={() => onTyping?.(false)}
           onChange={(e) => {
             setText(e.target.value);

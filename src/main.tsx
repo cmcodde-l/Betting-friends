@@ -9,7 +9,7 @@ import "./styles.css";
 // Hauteur réellement visible (clavier mobile compris) : les écrans s'y adaptent
 const vv = window.visualViewport;
 if (vv) {
-  const set = () => { document.documentElement.style.setProperty("--vvh", `${Math.round(vv.height)}px`); if (document.querySelector(".ticket-screen.typing")) window.scrollTo(0, 0); };
+  const set = () => { document.documentElement.style.setProperty("--vvh", `${Math.round(vv.height)}px`); if (document.querySelector(".screen.typing")) window.scrollTo(0, 0); };
   vv.addEventListener("resize", set);
   set();
 }

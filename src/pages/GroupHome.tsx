@@ -5,7 +5,8 @@ import { useAuth } from "../lib/auth";
 import { loadTickets, rememberGroup, useRealtime } from "../lib/data";
 import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, timeAgo, whenShort } from "../lib/format";
 import type { Book, SharedTicket } from "../lib/types";
-import { Avatar, BookBadge, Icon, Loading, Sheet, useToast } from "../components/ui";
+import { Avatar, BookBadge, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
+import { Chat } from "../components/Chat";
 import { isLive } from "../components/LiveBoard";
 import { InstallBanner } from "../components/Install";
 import ImportTicket from "../components/ImportTicket";
@@ -37,6 +38,8 @@ export default function GroupHome() {
   const [tickets, setTickets] = useState<SharedTicket[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<"new" | "import" | "betsy" | "people" | "leave" | "remove" | null>(null);
+  const [tab, setTab] = useState<"tickets" | "chat">("tickets");
+  const [typing, setTyping] = useState(false);
   const [gname, setGname] = useState("");
   const [addName, setAddName] = useState("");
   const [target, setTarget] = useState<string | null>(null);
@@ -80,17 +83,22 @@ export default function GroupHome() {
   }
 
   return (
-    <div className="screen">
-      <header className="bar tight">
+    <div className={`screen ${typing && tab === "chat" ? "typing" : ""}`}>
+      <header className="bar">
         <Link to="/" className="back-crumb" aria-label="Retour à mes groupes"><Icon name="back" size={18} /><span>Groupes</span></Link>
         <h1 className="bar-title"><span className="name">{group.name}</span></h1>
-        <Link to={`/g/${group.id}/chat`} className="icon-btn" aria-label="Discussion du groupe"><Icon name="chat" size={22} /></Link>
         <Link to={`/g/${group.id}/classement`} className="icon-btn" aria-label="Classement du groupe"><Icon name="crown" /></Link>
         <button className="icon-btn" onClick={() => { setGname(group.name); setAddName(""); setSheet("people"); }} aria-label="Réglages du groupe"><Icon name="gear" size={22} /></button>
         <Link to="/reglages" className="icon-btn" aria-label="Mon compte"><Icon name="user" size={22} /></Link>
       </header>
 
-      <InstallBanner />
+      {!(typing && tab === "chat") && <InstallBanner />}
+      <div className="tabs-wrap">
+        <Segmented value={tab} onChange={setTab} options={[{ value: "tickets", label: <>Tickets <span className="count">{tickets?.length ?? 0}</span></> }, { value: "chat", label: "Chat" }]} />
+      </div>
+      {tab === "chat" ? (
+        <Chat groupId={group.id} me={me} who={who} onTyping={setTyping} />
+      ) : (<>
       {tickets && tickets.length > 0 && (
         <div className="filters" role="tablist" aria-label="Filtrer les tickets">
           {(["all", "open", "locked", "won", "lost"] as const).map((f) => {
@@ -130,6 +138,7 @@ export default function GroupHome() {
           <Icon name="plus" /> Nouveau ticket
         </button>
       </footer>
+      </>)}
 
       {sheet === "new" && (
         <Sheet title="Nouveau ticket" onClose={() => setSheet(null)}>

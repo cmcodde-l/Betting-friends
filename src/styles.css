@@ -987,5 +987,4 @@ html:has(.screen.auth) #root { height: auto; }
 .pn-detail h4 { margin: 10px 0 3px; font-size: 13px; color: var(--ink-2); }
 .pn-detail p { margin: 0 0 4px; }
 .pn-detail ul { margin: 0 0 4px 18px; padding: 0; }
-.bar.tight .icon-btn { width: 36px; }
-.bar.tight .bar-title { padding: 0 2px; }
+.screen.typing .tabs-wrap { padding-top: 2px; padding-bottom: 6px; }
