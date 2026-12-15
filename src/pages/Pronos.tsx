@@ -266,11 +266,41 @@ function PronoCard({ p, open, onToggle, checked, canCheck, onCheck, odds, book }
           <p><b>Prono : {OUT[p.pick]}.</b> {p.analysis.summary}</p>
           {!!p.analysis.reasons?.length && <ul>{p.analysis.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}
           {p.analysis.caution && <p className="muted small">À surveiller : {p.analysis.caution}</p>}
+          <Detail p={p} />
           {p.g1 != null && <p className="muted small">Avis brut de Gemini : {outcomeShort("1")} {pc(p.g1)} · {outcomeShort("X")} {pc(p.gx)} · {outcomeShort("2")} {pc(p.g2)}. Le prono affiché le mélange avec le marché{p.calib?.league ? " et corrige le biais du championnat" : ""}.</p>}
         </div>
       )}
       </div>
     </li>
+  );
+}
+
+type DetailData = { intro?: string; main?: { bet: string; why: string }; extras?: { bet: string; why: string }[]; score?: { text: string; why?: string }; found?: boolean };
+function Detail({ p }: { p: Prono }) {
+  const toast = useToast();
+  const [d, setD] = useState<{ data: DetailData; grounded: boolean } | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let off = false;
+    supabase.from("prono_details").select("data, grounded").eq("event_id", p.event_id).maybeSingle().then(({ data }) => { if (!off) setD((data as any) ?? null); });
+    return () => { off = true; };
+  }, [p.event_id]);
+  async function go() {
+    setBusy(true);
+    try { setD(await callFn("prono-detail", { body: { event_id: p.event_id } })); } catch (e) { toast(errorText(e)); }
+    setBusy(false);
+  }
+  if (d === undefined) return null;
+  if (!d) return <button className="btn ghost block" style={{ margin: "6px 0 10px" }} onClick={go} disabled={busy}><Icon name="spark" size={16} /> {busy ? "Betsy cherche les infos…" : "Analyse détaillée"}</button>;
+  const x = d.data;
+  return (
+    <div className="pn-detail">
+      {x.intro && <p><b>{x.intro}</b></p>}
+      {x.main && <><h4>Pronostic principal</h4><p><b>{x.main.bet}.</b> {x.main.why}</p></>}
+      {!!x.extras?.length && <><h4>Options complémentaires</h4><ul>{x.extras.map((e, i) => <li key={i}><b>{e.bet}</b> : {e.why}</li>)}</ul></>}
+      {x.score && <><h4>Score envisagé</h4><p><b>{x.score.text}</b>{x.score.why ? ` · ${x.score.why}` : ""}</p></>}
+      {(!d.grounded || x.found === false) && <p className="muted small">Peu de données fiables trouvées : analyse prudente, à prendre avec recul.</p>}
+    </div>
   );
 }
 
