@@ -7,9 +7,10 @@ import { Avatar, Icon, Loading, Sheet, useToast } from "./ui";
 import { useLongPress } from "../lib/longPress";
 
 // Chat d'un ticket : la liste défile seule, la zone de saisie reste en bas de l'écran
-export function Chat({ ticketId, me, who, onCount, onTyping }: {
+export function Chat({ ticketId, groupId, me, who, onCount, onTyping }: {
   onTyping?: (typing: boolean) => void;
-  ticketId: string;
+  ticketId?: string; // chat d'un ticket
+  groupId?: string; // ou chat du groupe
   me: string;
   who: (id: string | null | undefined) => { name: string; emoji: string; color?: string | null };
   onCount?: (n: number) => void;
@@ -24,39 +25,41 @@ export function Chat({ ticketId, me, who, onCount, onTyping }: {
   const [reads, setReads] = useState<Record<string, string>>({});
   const [menu, setMenu] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
+  const isGroup = !!groupId;
+  const scope = (groupId ?? ticketId)!;
   const countCb = useRef(onCount);
   countCb.current = onCount;
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("messages")
-      .select("id, group_id, shared_ticket_id, user_id, kind, body, created_at, edited_at")
-      .eq("shared_ticket_id", ticketId)
-      .order("created_at", { ascending: false })
-      .limit(200);
+    let q = supabase.from("messages").select("id, group_id, shared_ticket_id, user_id, kind, body, created_at, edited_at");
+    q = isGroup ? q.eq("group_id", scope).eq("group_chat", true) : q.eq("shared_ticket_id", scope);
+    const { data, error } = await q.order("created_at", { ascending: false }).limit(200);
     if (error) return toast(errorText(error));
     const list = ((data ?? []) as Message[]).reverse();
     setMessages(list);
     countCb.current?.(list.length);
-  }, [ticketId, toast]);
+  }, [scope, isGroup, toast]);
 
   useEffect(() => {
     load();
   }, [load]);
   // Qui a lu jusqu'où (« Vu par »)
   const loadReads = useCallback(async () => {
-    const { data } = await supabase.from("chat_reads").select("user_id, read_at").eq("shared_ticket_id", ticketId);
+    const { data } = isGroup
+      ? await supabase.from("group_chat_reads").select("user_id, read_at").eq("group_id", scope)
+      : await supabase.from("chat_reads").select("user_id, read_at").eq("shared_ticket_id", scope);
     setReads(Object.fromEntries((data ?? []).map((r: any) => [r.user_id, r.read_at])));
-  }, [ticketId]);
+  }, [scope, isGroup]);
   useEffect(() => { loadReads(); }, [loadReads]);
   const markRead = useCallback(() => {
-    if (document.visibilityState === "visible") supabase.rpc("mark_chat_read", { p_ticket: ticketId }).then(() => {});
-  }, [ticketId]);
-  useRealtime(`chat-${ticketId}`, [
-    { table: "messages", filter: `shared_ticket_id=eq.${ticketId}` }, // nouveaux, modifiés, supprimés
-    { table: "chat_reads", filter: `shared_ticket_id=eq.${ticketId}` },
+    if (document.visibilityState !== "visible") return;
+    (isGroup ? supabase.rpc("mark_group_chat_read", { p_group: scope }) : supabase.rpc("mark_chat_read", { p_ticket: scope })).then(() => {});
+  }, [scope, isGroup]);
+  useRealtime(`chat-${scope}`, [
+    isGroup ? { table: "messages", filter: `group_id=eq.${scope}` } : { table: "messages", filter: `shared_ticket_id=eq.${scope}` }, // nouveaux, modifiés, supprimés
+    isGroup ? { table: "group_chat_reads", filter: `group_id=eq.${scope}` } : { table: "chat_reads", filter: `shared_ticket_id=eq.${scope}` },
   ], (payload) => {
-    if (payload?.table === "chat_reads") loadReads();
+    if (payload?.table === "chat_reads" || payload?.table === "group_chat_reads") loadReads();
     else { load(); markRead(); }
   });
   useEffect(() => {
@@ -105,14 +108,14 @@ export function Chat({ ticketId, me, who, onCount, onTyping }: {
     stick.current = true;
     const { data, error } = await supabase
       .from("messages")
-      .insert({ shared_ticket_id: ticketId, user_id: me, kind: "text", body })
+      .insert(isGroup ? { group_id: scope, group_chat: true, user_id: me, kind: "text", body } : { shared_ticket_id: scope, user_id: me, kind: "text", body })
       .select("id, group_id, shared_ticket_id, user_id, kind, body, created_at, edited_at")
       .single();
     setSending(false);
     if (error) return toast(errorText(error));
     setText("");
     setMessages((m) => (m && !m.some((x) => x.id === data.id) ? [...m, data as Message] : m));
-    notify("message", data.id);
+    if (!isGroup) notify("message", data.id);
     input.current?.focus();
   }
 
@@ -153,7 +156,7 @@ export function Chat({ ticketId, me, who, onCount, onTyping }: {
         {messages === null ? (
           <Loading inline />
         ) : messages.length === 0 ? (
-          <p className="chat-empty">Pas encore de message. Donne ton avis sur le ticket.</p>
+          <p className="chat-empty">{isGroup ? "Pas encore de message. Lance la discussion du groupe." : "Pas encore de message. Donne ton avis sur le ticket."}</p>
         ) : (
           <ol className="chat-list">
             {messages.map((m, i) => {
