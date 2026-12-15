@@ -4,9 +4,8 @@
 // Mise en cache par match (partagée par tous les groupes).
 import { admin, errorMessage, json, preflight, requireUser } from "../_shared/http.ts";
 import { callClaude, claudeModel, hasClaudeKey, toolInput } from "../_shared/claude.ts";
-import { callGeminiJson, hasGeminiKey } from "../_shared/gemini.ts";
-import { loadContext } from "../_shared/apifootball.ts";
-import { contextFacts } from "../_shared/context.ts";
+import { callGeminiJson, callGeminiSearch, hasGeminiKey } from "../_shared/gemini.ts";
+import { contextFacts, parseGeminiContext, type MatchContext } from "../_shared/context.ts";
 import { BRIEF_SCHEMA, BRIEF_SYSTEM, parseBrief, type Brief } from "../_shared/brief.ts";
 
 const FRESH = 6 * 3600000; // une fiche sert 6 h avant le match (les absents changent) ; après le coup d'envoi, elle est figée
@@ -98,7 +97,14 @@ Deno.serve(async (req) => {
     ].join("\n");
 
     // Stats détaillées, face-à-face, absents (source gratuite, en cache ; absente = l'analyse se fait sans)
-    const { ctx, why } = await loadContext({ eventId, home: m.home_team, away: m.away_team, kickoff: m.commence_time });
+    let ctx: MatchContext | null = null;
+    let why = "";
+    if (hasGeminiKey()) {
+      try {
+        ctx = parseGeminiContext(await callGeminiSearch(`Match : ${m.home_team} (domicile) – ${m.away_team} (extérieur), ${m.league ?? ""}${m.country ? ` (${m.country})` : ""}, ${day(m.commence_time)}.`));
+        if (!ctx) why = "rien de fiable trouvé";
+      } catch (e) { why = errorMessage(e).slice(0, 80); }
+    } else why = "recherche indisponible";
     const { brief, model } = await writeBrief(`${facts}\n${contextFacts(ctx, m.home_team, m.away_team, why)}`);
     if (!brief) throw new Error("Fiche illisible");
     brief.context = ctx;

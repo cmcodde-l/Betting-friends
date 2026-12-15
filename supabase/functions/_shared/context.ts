@@ -31,7 +31,7 @@ export type H2H = {
 
 export type MatchContext = {
   fixture_id: number;
-  source: "api-football";
+  source: "gemini-search";
   at: string;
   home: TeamStats | null;
   away: TeamStats | null;
@@ -195,4 +195,47 @@ export function contextFacts(ctx: MatchContext | null, home: string, away: strin
     lines.push(`Absents (source de données) — ${side(ctx.absences.home, home)}. ${side(ctx.absences.away, away)}.`);
   } else lines.push("Absents : donnée indisponible. Ne suppose rien sur les blessés.");
   return lines.join("\n");
+}
+
+// ---------- Lecture de la réponse de Gemini (recherche Google) : tout est validé, rien n'est supposé ----------
+const str = (x: unknown, n = 60): string | null => { const s = String(x ?? "").trim(); return s ? s.slice(0, n) : null; };
+const rng = (x: unknown, max: number): number | null => { const n = num(x); return n !== null && n >= 0 && n <= max ? n : null; };
+function teamFrom(o: any, venue: "home" | "away"): TeamStats | null {
+  if (!o || typeof o !== "object") return null;
+  const form = typeof o.form === "string" ? o.form.toUpperCase().replace(/[^WDL]/g, "").slice(-6) : "";
+  const t: TeamStats = {
+    form: form || null, played: rng(o.played, 80), wins: rng(o.wins, 80), draws: rng(o.draws, 80), losses: rng(o.losses, 80),
+    gf: rng(o.gf, 8), ga: rng(o.ga, 8), venue, venue_played: rng(o.venue_played, 60), venue_gf: rng(o.venue_gf, 8), venue_ga: rng(o.venue_ga, 8),
+    clean_sheets_pct: rng(o.clean_sheets_pct, 100), failed_to_score_pct: rng(o.failed_to_score_pct, 100), formation: str(o.formation, 12),
+  };
+  return Object.entries(t).some(([k, v]) => k !== "venue" && v !== null) ? t : null;
+}
+function absFrom(list: unknown): Absence[] {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 8).map((a: any): Absence | null => {
+    const name = str(a?.name, 40);
+    if (!name) return null;
+    const st = String(a?.status ?? "").toLowerCase();
+    const status: Absence["status"] = /susp/.test(st) ? "Suspendu" : /incert|doute|dout/.test(st) ? "Incertain" : "Blessé";
+    const r = String(a?.role ?? "").toLowerCase();
+    const role: Absence["role"] = /titul/.test(r) ? "titulaire" : /rotat/.test(r) ? "rotation" : /peu/.test(r) ? "peu utilisé" : null;
+    return { name, position: positionFr(a?.position) ?? str(a?.position, 20), status, reason: str(a?.reason, 40), role, starts: null, apps: null };
+  }).filter((a): a is Absence => !!a).sort((a, b) => (a.role === "titulaire" ? 0 : a.role === "rotation" ? 1 : 2) - (b.role === "titulaire" ? 0 : b.role === "rotation" ? 1 : 2));
+}
+export function parseGeminiContext(text: string): MatchContext | null {
+  let raw = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+  if (a === -1 || b <= a) return null;
+  let o: any;
+  try { o = JSON.parse(raw.slice(a, b + 1)); } catch { return null; }
+  const h = o?.h2h;
+  const last = Array.isArray(h?.last) ? h.last.slice(0, 4).map((m: any) => ({ date: String(m?.date ?? "").slice(0, 10), home: String(m?.home ?? "").slice(0, 40), away: String(m?.away ?? "").slice(0, 40), score: String(m?.score ?? "").slice(0, 7) })).filter((m: any) => m.home && m.away && /^\d+-\d+$/.test(m.score)) : [];
+  const n = rng(h?.n, 20);
+  const h2h: H2H | null = h && n && [h.home_wins, h.draws, h.away_wins].every((x: unknown) => rng(x, 20) !== null)
+    ? { n, home_wins: h.home_wins, draws: h.draws, away_wins: h.away_wins, avg_goals: rng(h.avg_goals, 12), last } : null;
+  const ab = o?.absences;
+  const absences = ab && typeof ab === "object" && Array.isArray(ab.home) && Array.isArray(ab.away) ? { home: absFrom(ab.home), away: absFrom(ab.away) } : null;
+  const home = teamFrom(o?.home, "home"), away = teamFrom(o?.away, "away");
+  if (!home && !away && !h2h && !absences) return null;
+  return { fixture_id: 0, source: "gemini-search", at: new Date().toISOString(), home, away, h2h, absences };
 }

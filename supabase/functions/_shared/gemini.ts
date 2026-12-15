@@ -61,3 +61,32 @@ export async function callGeminiJson(opts: { system: string; user: string; schem
   }
   throw new Error("Gemini : " + last);
 }
+
+export const CONTEXT_SYSTEM = `Tu es un assistant de données football. Utilise la recherche Google pour trouver des informations À JOUR sur le match demandé.
+Règles strictes :
+- Ne renseigne que ce que tu as réellement trouvé dans les résultats de recherche. Sinon mets null. N'invente et ne déduis rien de mémoire.
+- "absences" : blessés, suspendus et incertains annoncés pour CE match, pour chaque équipe. Pour chaque joueur : name, position (Gardien, Défenseur, Milieu ou Attaquant), status (Blessé, Suspendu ou Incertain), reason (en français, court), role (titulaire, rotation ou peu utilisé selon son temps de jeu cette saison). Si tu n'as pas trouvé de liste fiable, mets "absences": null (et NON des listes vides). Listes vides seulement si des sources disent qu'il n'y a aucun absent.
+- Stats de la saison en cours dans le championnat : gf/ga = buts marqués/encaissés par match, venue_* = à domicile pour l'équipe à domicile et à l'extérieur pour l'autre, clean_sheets_pct et failed_to_score_pct sur ce même lieu, form = 5 derniers matchs (W victoire, D nul, L défaite, du plus ancien au plus récent).
+- h2h : derniers face-à-face (home_wins = victoires de l'équipe à domicile pour ce match).
+Réponds uniquement par un objet JSON, sans texte autour.`;
+
+export const CONTEXT_SHAPE = `{"home":{"form":"WDLWW","played":0,"wins":0,"draws":0,"losses":0,"gf":0,"ga":0,"venue_played":0,"venue_gf":0,"venue_ga":0,"clean_sheets_pct":0,"failed_to_score_pct":0,"formation":"4-3-3"},"away":{…même forme…},"h2h":{"n":0,"home_wins":0,"draws":0,"away_wins":0,"avg_goals":0,"last":[{"date":"2025-01-31","home":"","away":"","score":"2-1"}]},"absences":{"home":[{"name":"","position":"","status":"","reason":"","role":""}],"away":[]}}`;
+
+// Recherche Google intégrée à Gemini : stats, face-à-face et absents. Renvoie le texte JSON brut (ou une erreur gérée par l'appelant).
+export async function callGeminiSearch(user: string): Promise<string> {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw new Error("Clé Gemini absente");
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModel()}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": key, "content-type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: CONTEXT_SYSTEM }] },
+      contents: [{ role: "user", parts: [{ text: `${user}\n\nForme attendue de la réponse (null pour ce qui est introuvable) :\n${CONTEXT_SHAPE}` }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { maxOutputTokens: 3000, temperature: 0.1 },
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error?.message ?? String(res.status));
+  return geminiText(data);
+}

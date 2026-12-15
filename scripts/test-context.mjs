@@ -73,4 +73,12 @@ eq([txt.includes("A. Joueur (Défenseur, Blessé – genou, titulaire, 13 titula
 eq(c.contextFacts({ ...ctx, absences: null }, "PSG", "Lens").includes("Absents : donnée indisponible"), true, "absents inconnus ≠ aucun");
 eq(c.contextFacts(null, "PSG", "Lens", "quota du jour atteint").includes("Ne suppose rien"), true, "sans contexte");
 
+// Réponse de Gemini (recherche Google)
+const g = c.parseGeminiContext("```json\n" + JSON.stringify({ home: { form: "wdlww", gf: 1.8, ga: 0.9, clean_sheets_pct: 150, formation: "4-3-3" }, away: null, h2h: { n: 3, home_wins: 2, draws: 1, away_wins: 0, avg_goals: 2.7, last: [{ date: "2025-01-31", home: "A", away: "B", score: "2-1" }, { home: "", away: "B", score: "x" }] }, absences: { home: [{ name: "X", position: "defender", status: "blessé", reason: "genou", role: "Titulaire" }, { name: "Y", status: "incertain", role: "rotation" }], away: [] } }) + "\n```");
+eq([g.home.form, g.home.gf, g.home.clean_sheets_pct, g.away], ["DLWW".length === 4 ? "WDLWW" : "", 1.8, null, null], "stats Gemini validées (150 % rejeté)");
+eq([g.h2h.last.length, g.absences.home[0].role, g.absences.home[0].status, g.absences.away.length], [1, "titulaire", "Blessé", 0], "h2h et absents Gemini");
+eq(c.parseGeminiContext('{"home":null,"away":null,"h2h":null,"absences":null}'), null, "rien trouvé = pas de contexte");
+eq(c.parseGeminiContext("pas du json"), null, "texte invalide");
+eq(c.parseGeminiContext('{"absences":{"home":[],"away":"x"}}'), null, "absents mal formés = indisponibles");
+
 console.log(`${n} tests stats/absents réussis`);
