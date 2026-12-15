@@ -5,7 +5,7 @@ import { useAuth } from "../lib/auth";
 import { loadTickets, rememberGroup, useRealtime } from "../lib/data";
 import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, timeAgo, whenShort } from "../lib/format";
 import type { Book, SharedTicket } from "../lib/types";
-import { Avatar, BookBadge, Crumbs, Icon, Loading, Sheet, useToast } from "../components/ui";
+import { Avatar, BookBadge, Icon, Loading, Sheet, useToast } from "../components/ui";
 import { isLive } from "../components/LiveBoard";
 import { InstallBanner } from "../components/Install";
 import ImportTicket from "../components/ImportTicket";
@@ -81,7 +81,6 @@ export default function GroupHome() {
 
   return (
     <div className="screen">
-      <Crumbs items={[{ label: "Mes groupes", to: "/" }]} />
       <header className="bar">
         <Link to="/" className="bar-title" aria-label="Retour à l'accueil et à mes groupes">
           <span className="name">{group.name}</span>

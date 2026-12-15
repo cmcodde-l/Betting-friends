@@ -34,13 +34,13 @@ export function LiveBoard({ picks, book, briefs, onOpen }: { picks: TicketPick[]
   return (
     <section className={`live-board ${live.length ? "has-live" : ""}`} aria-label="Suivi du ticket">
       <div className="lb-head">
-        <h3>{live.length ? <><span className="live-dot" /> En direct</> : "Suivi du ticket"}</h3>
+        <h3>{live.length ? <><span className="live-dot" /> En direct</> : "Suivi"}</h3>
         <span className="lb-sum">{parts.join(" · ")}</span>
       </div>
       <div className="lb-prog" role="img" aria-label={parts.join(", ")}>
         {picks.map((p) => <i key={p.id} className={`seg ${segment(p)}`} />)}
       </div>
-      {live.length === 0 && next && <p className="lb-next">Prochain coup d'envoi : {whenShort(next.kickoff).toLowerCase()}.</p>}
+      {live.length === 0 && next && <p className="lb-next">Prochain : {whenShort(next.kickoff).toLowerCase()}</p>}
       {live.map((p) => {
         const sc = parseScore(p.score);
         const out = pickOutlook(p);

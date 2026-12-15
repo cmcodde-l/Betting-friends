@@ -9,7 +9,7 @@ import {
 } from "../lib/format";
 import { type BriefEntry, useBriefs } from "../lib/briefs";
 import type { Activity, Book, MatchEvent, Outcome, SharedTicket, TicketPick } from "../lib/types";
-import { Avatar, BookBadge, Crumbs, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
+import { Avatar, BookBadge, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
 import { type SwipeAction, SwipeRow } from "../components/SwipeRow";
 import { MatchPicker } from "../components/MatchPicker";
 import { MatchInfo } from "../components/MatchInfo";
@@ -203,9 +203,8 @@ export default function TicketPage() {
 
   return (
     <div className={`screen ticket-screen ${typing && tab === "chat" ? "typing" : ""}`}>
-      <Crumbs items={[{ label: "Mes groupes", to: "/" }, { label: group.name, to: `/g/${group.id}` }, { label: "Ticket" }]} />
       <header className="bar">
-        <Link to={`/g/${group.id}`} className="icon-btn" aria-label="Retour aux tickets"><Icon name="back" /></Link>
+        <Link to={`/g/${group.id}`} className="back-crumb" aria-label={`Retour à ${group.name}`}><Icon name="back" size={18} /><span>{group.name}</span></Link>
         <button className="bar-h1 as-btn" onClick={() => canEdit && setSheet("rename")} aria-label={canEdit ? "Renommer le ticket" : t.title}>
           <span className="ellipsis">{t.title}</span>
           <span className={`pill s-${liveCount > 0 ? "live" : summary.status}`}>
@@ -245,9 +244,9 @@ export default function TicketPage() {
             {t.imported ? `Importé : ${owner.name}` : t.mode === "closed" ? `Fermé : ${owner.name}` : "Participatif"}
           </span>
           {summary.status === "open" && summary.lockAt
-            ? <>Se verrouille {whenShort(new Date(summary.lockAt).toISOString()).toLowerCase()}, 5 min avant le 1er match.</>
+            ? <>Verrouillage {whenShort(new Date(summary.lockAt).toISOString()).toLowerCase()}</>
             : summary.status === "locked"
-              ? <><Icon name="lock" size={12} /> Verrouillé.</>
+              ? null
               : summary.status === "empty" ? (canEdit ? "Ajoute des matchs : le ticket se verrouille 5 min avant le premier." : `${owner.name} n'a pas encore ajouté de match.`)
               : null}
           {summary.missing > 0 && ` ${summary.missing} match${summary.missing > 1 ? "s" : ""} sans cote chez ${bookName(book)}.`}
@@ -415,7 +414,7 @@ export default function TicketPage() {
 // Gros chiffre qui rétrécit quand il s'allonge (pas de chevauchement)
 function Big({ text }: { text: string }) {
   const n = text.length;
-  return <b style={{ fontSize: n <= 7 ? 32 : n <= 9 ? 28 : n <= 12 ? 24 : 20 }}>{text}</b>;
+  return <b style={{ fontSize: n <= 7 ? 27 : n <= 9 ? 24 : n <= 12 ? 21 : 18 }}>{text}</b>;
 }
 
 function pickState(p: TicketPick): { text: string; cls: string } {

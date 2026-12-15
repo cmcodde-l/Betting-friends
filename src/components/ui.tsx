@@ -1,5 +1,4 @@
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Book } from "../lib/types";
 import { BOOKS } from "../lib/format";
@@ -35,20 +34,6 @@ const PATHS: Record<string, string> = {
   list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
   ball: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 8l3.5 2.5-1.3 4h-4.4l-1.3-4zM12 3v5M15.5 10.5L20 9M14.2 14.5l2.6 3.6M9.8 14.5l-2.6 3.6M8.5 10.5L4 9",
 };
-
-// Fil d'Ariane compact : « Mes groupes › Groupe › … », chaque étape est un lien
-export function Crumbs({ items }: { items: { label: string; to?: string }[] }) {
-  return (
-    <nav className="crumbs" aria-label="Fil d'Ariane">
-      {items.map((it, i) => (
-        <span key={i} className="crumb">
-          {i > 0 && <span className="sep" aria-hidden="true">›</span>}
-          {it.to ? <Link to={it.to}>{it.label}</Link> : <span aria-current="page">{it.label}</span>}
-        </span>
-      ))}
-    </nav>
-  );
-}
 
 export function Icon({ name, size = 20 }: { name: keyof typeof PATHS | string; size?: number }) {
   return (

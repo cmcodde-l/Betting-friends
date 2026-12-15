@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { errorText } from "../lib/format";
-import { Avatar, Crumbs, Icon, Loading, useToast } from "../components/ui";
+import { Avatar, Icon, Loading, useToast } from "../components/ui";
 import { useGroup } from "./GroupLayout";
 
 type Row = {
@@ -44,7 +44,6 @@ export default function Leaderboard() {
 
   return (
     <div className="screen">
-      <Crumbs items={[{ label: "Mes groupes", to: "/" }, { label: group.name, to: `/g/${group.id}` }, { label: "Classement" }]} />
       <header className="bar">
         <Link to={`/g/${group.id}`} className="icon-btn" aria-label="Retour au groupe"><Icon name="back" /></Link>
         <h1 className="bar-title"><span className="name">Classement</span></h1>
