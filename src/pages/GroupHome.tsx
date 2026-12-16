@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { loadTickets, rememberGroup, useRealtime } from "../lib/data";
-import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, whenShort } from "../lib/format";
+import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, timeAgo, whenShort } from "../lib/format";
 import type { Book, SharedTicket } from "../lib/types";
 import { Avatar, BookBadge, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
 import { Chat } from "../components/Chat";
@@ -294,7 +294,7 @@ function TicketCard({ t, me, book, who, unread, compact }: { unread: number; com
   const liveNow = s.status === "locked" ? t.shared_picks.filter(isLive).length : 0;
   const lockText = s.status === "open" && s.lockAt ? `Se verrouille ${whenShort(new Date(s.lockAt).toISOString()).toLowerCase()}`
     : s.status === "locked" ? `${done}/${t.shared_picks.length} match${t.shared_picks.length > 1 ? "s" : ""} terminé${done > 1 ? "s" : ""}` : "";
-  const modeText = t.mode === "closed" ? `Fermé : ${t.created_by === me ? "toi seul choisis" : `${who(t.created_by).name} choisit`}` : "";
+  const modeText = "";
   return (
     <li>
       <Link to={`/g/${t.group_id}/t/${t.id}`} className={`ticket-card st-${s.status}`}>
@@ -308,10 +308,10 @@ function TicketCard({ t, me, book, who, unread, compact }: { unread: number; com
           {compact && s.status === "lost" && <span><BookBadge book={book} size={14} /> Cote {fmtOdds(s.total)}</span>}
           <span className="tc-by"><Avatar emoji={who(t.created_by).emoji} color={who(t.created_by).color} size={18} /> {who(t.created_by).name}</span>
         </p>
-        {(modeText || lockText) && (
-          <p className="tc-lock">
-            {t.mode === "closed" && <Icon name="lock" size={12} />}
-            {[modeText, lockText].filter(Boolean).join(" · ")}
+        {(t.mode === "closed" || lockText) && (
+          <p className="tc-lock" aria-label={t.mode === "closed" ? "Ticket fermé" : undefined}>
+            {t.mode === "closed" && <Icon name="lock" size={14} />}
+            {lockText}
           </p>
         )}
         {!(compact && s.status === "lost") && <div className="tc-figures">
@@ -329,12 +329,9 @@ function TicketCard({ t, me, book, who, unread, compact }: { unread: number; com
           </span>
         </div>}
         <div className="tc-foot">
-          <span className="muted tc-who">
-            {players.length === 0 ? "Personne n'a encore joué" : `Joué par ${players.map((x) => who(x.user_id).name).join(", ")}`}
-          </span>
           <span className="counts">
             {msgs > 0 && <span><Icon name="chat" size={15} /> {msgs}{unread > 0 && <span className="unread" aria-label={`${unread} message${unread > 1 ? "s" : ""} non lu${unread > 1 ? "s" : ""}`}>{unread}</span>}</span>}
-            <span className="muted">Créé {new Date(t.created_at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short" })}</span>
+            <span className="muted">{timeAgo(t.updated_at)}</span>
           </span>
         </div>
       </Link>

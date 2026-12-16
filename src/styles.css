@@ -175,7 +175,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 .fig .book-badge + small + b { grid-column: 2; }
 .fig.gain b { color: var(--win); }
 .st-lost .fig.gain b { color: var(--ink-3); text-decoration: line-through; }
-.tc-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.tc-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 13px; }
 .stackers { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .stackers .avatar + .avatar { margin-left: -6px; }
 .stackers .muted { margin-left: 6px; }
