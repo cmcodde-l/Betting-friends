@@ -1,12 +1,15 @@
 // Ticket « Betsy » : une base de combiné choisie selon l'analyse de Betsy, pour une fourchette de cote totale.
-export type Level = { key: string; name: string; min: number; max: number; hint: string };
-
-export const LEVELS: Level[] = [
-  { key: "petit", name: "Petit joueur", min: 2, max: 10, hint: "Cote totale de 2 à 10" },
-  { key: "joueur", name: "Joueur", min: 10, max: 40, hint: "Cote totale de 10 à 40" },
-  { key: "bon", name: "Bon joueur", min: 40, max: 150, hint: "Cote totale de 40 à 150" },
-  { key: "tres", name: "Très joueur", min: 150, max: 600, hint: "Cote totale de 150 à 600" },
-];
+// Jauge logarithmique de 10 à 1000+ (position 0..1000)
+export const TICKS = [10, 50, 100, 300, 1000];
+export const oddsToPos = (o: number) => Math.round((Math.log10(Math.min(Math.max(o, 10), 1000)) - 1) / 2 * 1000);
+export function posToOdds(pos: number): number {
+  const o = Math.pow(10, 1 + (pos / 1000) * 2);
+  if (o < 20) return Math.round(o);
+  if (o < 100) return Math.round(o / 2) * 2;
+  if (o < 200) return Math.round(o / 5) * 5;
+  if (o < 500) return Math.round(o / 10) * 10;
+  return Math.round(o / 50) * 50;
+}
 
 export type Cand = { id: string; odd: number; w: number }; // w : confiance de Betsy (poids)
 export const MAX_LEGS = 10;

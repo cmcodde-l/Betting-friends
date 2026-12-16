@@ -169,7 +169,7 @@ export default function GroupHome() {
             </button>
             <button onClick={() => setSheet("betsy")} disabled={busy}>
               <span className="mc-ico"><Icon name="spark" size={22} /></span>
-              <span className="grow"><b>Ticket Betsy</b><small>Une base de combiné proposée par Betsy, selon ton niveau de cote.</small></span>
+              <span className="grow"><b>Ticket Betsy</b><small>Une base de combiné proposée par Betsy, autour de la cote que tu vises.</small></span>
               <Icon name="chev" size={18} />
             </button>
             <button onClick={() => setSheet("import")} disabled={busy}>

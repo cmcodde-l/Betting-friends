@@ -2,17 +2,21 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { notify, supabase } from "../lib/supabase";
 import { bookName, errorText, fmtOdds, oddOf, outcomeShort, pickLabel, whenShort } from "../lib/format";
-import { LEVELS, planTicket, totalOf, type Level } from "../lib/betsyTicket";
+import { planTicket, totalOf, posToOdds, oddsToPos, TICKS } from "../lib/betsyTicket";
 import type { Book, MatchEvent, Outcome } from "../lib/types";
 import { Icon, Sheet, useToast } from "./ui";
 
+const fmtNum = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 type Leg = { ev: MatchEvent; pick: Outcome; odd: number; w: number; conf: string | null };
 
 
 export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: string; me: string; book: Book; onClose: () => void }) {
   const nav = useNavigate();
   const toast = useToast();
-  const [level, setLevel] = useState<Level>(LEVELS[0]);
+  const [pos, setPos] = useState(() => oddsToPos(100));
+  const target = posToOdds(pos);
+  const top = pos >= 1000;
+  const lo = Math.round(target * 0.8 * 100) / 100, hi = top ? Infinity : Math.round(target * 1.2 * 100) / 100;
   const [state, setState] = useState<"pick" | "working" | "review" | "saving">("pick");
   const [progress, setProgress] = useState("");
   const [legs, setLegs] = useState<Leg[]>([]);
@@ -46,9 +50,9 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
       if (!pool.current) pool.current = await buildPool();
       setProgress("Betsy compose ton ticket…");
       const cands = pool.current;
-      const plan = planTicket(cands.map((c) => ({ id: c.ev.id, odd: c.odd, w: c.w })), level.min, level.max);
+      const plan = planTicket(cands.map((c) => ({ id: c.ev.id, odd: c.odd, w: c.w })), lo, hi);
       if (!plan) {
-        toast(cands.length < 4 ? "Pas assez de pronos pour le moment : Betsy en prépare de nouveaux toutes les 2 heures." : "Je n'ai pas trouvé de combinaison pour ce niveau : essaie un autre niveau.");
+        toast(cands.length < 4 ? "Pas assez de pronos pour le moment : Betsy en prépare de nouveaux toutes les 2 heures." : "Je n'ai pas trouvé de combinaison autour de cette cote : essaie une autre cote visée.");
         return setState("pick");
       }
       const byId = new Map(cands.map((c) => [c.ev.id, c]));
@@ -63,7 +67,7 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
   async function create() {
     setState("saving");
     const date = new Date().toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short" });
-    const title = `${date.charAt(0).toUpperCase()}${date.slice(1)} · ${level.name}`;
+    const title = `${date.charAt(0).toUpperCase()}${date.slice(1)} · Betsy`;
     const { data: t, error } = await supabase.from("shared_tickets").insert({ group_id: groupId, created_by: me, title, mode: "open" }).select("id").single();
     if (error) {
       toast(errorText(error));
@@ -91,15 +95,16 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
       {state === "pick" && (
         <>
           <p className="muted small" style={{ marginBottom: 12 }}>
-            Betsy compose une base de combiné à partir de ses pronos (voir « Mes pronos »). Choisis ton niveau de cote, puis modifie le ticket à ta guise.
+            Betsy compose une base de combiné à partir de ses pronos (voir « Mes pronos »). Fais glisser la jauge jusqu'à la cote que tu vises, puis modifie le ticket à ta guise.
           </p>
-          <div className="mode-choice">
-            {LEVELS.map((l) => (
-              <button key={l.key} className={level.key === l.key ? "on-level" : ""} aria-pressed={level.key === l.key} onClick={() => setLevel(l)}>
-                <span className="grow"><b>{l.name}</b><small>{l.hint}</small></span>
-                {level.key === l.key && <Icon name="check" size={20} />}
-              </button>
-            ))}
+          <div className="gauge">
+            <span className="gauge-label">Cote visée</span>
+            <b className="gauge-val">{top ? "1 000+" : fmtNum(target)}</b>
+            <input type="range" min={0} max={1000} step={1} value={pos} onChange={(e) => setPos(Number(e.target.value))} aria-label="Cote visée" style={{ ["--p" as string]: `${pos / 10}%` }} />
+            <div className="gauge-ticks" aria-hidden="true">
+              {TICKS.map((t) => <span key={t} style={{ left: `${oddsToPos(t) / 10}%` }}>{t >= 1000 ? "1 000+" : t}</span>)}
+            </div>
+            <p className="gauge-range">{top ? `Cote totale à partir de ${fmtNum(lo)}` : `Cote totale entre ${fmtNum(lo)} et ${fmtNum(hi)}`}</p>
           </div>
           <button className="btn primary block big" style={{ marginTop: 14 }} onClick={generate}><Icon name="spark" /> Générer</button>
         </>
@@ -108,7 +113,7 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
       {(state === "review" || state === "saving") && (
         <>
           <p className="muted small" style={{ marginBottom: 10 }}>
-            {level.name} · {legs.length} matchs · cote totale <b>{fmtOdds(total)}</b> chez {bookName(book)}
+            Cote visée {top ? "1 000+" : fmtNum(target)} · {legs.length} matchs · cote totale <b>{fmtOdds(total)}</b> chez {bookName(book)}
           </p>
           <ul className="imp-list">
             {legs.map((l) => (

@@ -1001,3 +1001,19 @@ html:has(.screen.auth) #root { height: auto; }
 .tc-lostline .unread { margin-left: 5px; }
 .ticket-card.st-lost .tc-lostline .muted { color: var(--ink-3); font-weight: 600; font-size: 12.5px; }
 .tc-lostline { gap: 4px 9px; }
+
+/* jauge Ticket Betsy */
+.gauge { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 12px; text-align: center; }
+.gauge-label { display: block; color: var(--ink-2); font-size: 14px; }
+.gauge-val { display: block; font-size: 52px; line-height: 1.05; margin: 2px 0 12px; color: var(--ink); }
+.gauge input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 0; touch-action: pan-y; }
+.gauge input[type=range]::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(to right, var(--anis) var(--p), #dfe5dc var(--p)); }
+.gauge input[type=range]::-moz-range-track { height: 12px; border-radius: 6px; background: #dfe5dc; }
+.gauge input[type=range]::-moz-range-progress { height: 12px; border-radius: 6px; background: var(--anis); }
+.gauge input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); margin-top: -9px; }
+.gauge input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; }
+.gauge-ticks { position: relative; height: 20px; margin: 4px 12px 10px; font-size: 13px; color: var(--ink-2); }
+.gauge-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.gauge-ticks span:first-child { transform: translateX(-30%); }
+.gauge-ticks span:last-child { transform: translateX(-80%); }
+.gauge-range { border-top: 1px solid var(--line); padding-top: 10px; margin: 0; font-weight: 700; font-size: 15px; }
