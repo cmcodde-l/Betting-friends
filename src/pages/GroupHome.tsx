@@ -302,14 +302,20 @@ function TicketCard({ t, me, book, who, unread, compact }: { unread: number; com
           <b className="tc-title">{t.title}</b>
           <span className={`pill s-${liveNow ? "live" : s.status}`}>{liveNow ? <span className="live-dot" /> : null}{liveNow ? "En direct" : STATUS_LABEL[s.status]}</span>
         </div>
+        {compact && s.status === "lost" ? (
+          <p className="tc-meta tc-lostline">
+            <span><BookBadge book={book} size={14} /> Cote {fmtOdds(s.total)}</span>
+            {msgs > 0 && <span><Icon name="chat" size={15} /> {msgs}{unread > 0 && <span className="unread">{unread}</span>}</span>}
+            <span className="tc-by"><Avatar emoji={who(t.created_by).emoji} color={who(t.created_by).color} size={18} /> {who(t.created_by).name}</span>
+          </p>
+        ) : (<>
         <p className="tc-meta">
           <span><Icon name="ball" size={14} /> {t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""}</span>
           <span><Icon name="users" size={14} /> {players.length} joueur{players.length > 1 ? "s" : ""}</span>
-          {compact && s.status === "lost" && <span><BookBadge book={book} size={14} /> Cote {fmtOdds(s.total)}</span>}
-          {compact && s.status === "lost" && t.mode === "closed" && <span aria-label="Ticket fermé"><Icon name="lock" size={14} /></span>}
           <span className="tc-by"><Avatar emoji={who(t.created_by).emoji} color={who(t.created_by).color} size={18} /> {who(t.created_by).name}</span>
         </p>
-        {((t.mode === "closed" && !(compact && s.status === "lost")) || lockText) && (
+        </>)}
+        {!(compact && s.status === "lost") && (t.mode === "closed" || lockText) && (
           <p className="tc-lock" aria-label={t.mode === "closed" ? "Ticket fermé" : undefined}>
             {t.mode === "closed" && <Icon name="lock" size={14} />}
             {lockText}
@@ -329,12 +335,12 @@ function TicketCard({ t, me, book, who, unread, compact }: { unread: number; com
             <b>{s.total ? fmtEuros(stake * s.total, 2) : "–"}</b>
           </span>
         </div>}
-        <div className="tc-foot">
+        {!(compact && s.status === "lost") && <div className="tc-foot">
           <span className="counts">
             {msgs > 0 && <span><Icon name="chat" size={15} /> {msgs}{unread > 0 && <span className="unread" aria-label={`${unread} message${unread > 1 ? "s" : ""} non lu${unread > 1 ? "s" : ""}`}>{unread}</span>}</span>}
             <span className="muted">{timeAgo(t.updated_at)}</span>
           </span>
-        </div>
+        </div>}
       </Link>
     </li>
   );
