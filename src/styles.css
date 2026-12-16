@@ -999,3 +999,5 @@ html:has(.screen.auth) #root { height: auto; }
 .ticket-card.st-lost .tc-by { color: #4a0b11; }
 .tc-lostline { flex-wrap: nowrap; gap: 4px 12px; }
 .tc-lostline .unread { margin-left: 5px; }
+.ticket-card.st-lost .tc-lostline .muted { color: #8f3a42; font-weight: 600; font-size: 12.5px; }
+.tc-lostline { gap: 4px 9px; }

@@ -53,7 +53,14 @@ export default function GroupHome() {
     for (const x of withStatus) c[x.s.status] = (c[x.s.status] ?? 0) + 1;
     return c;
   }, [withStatus]);
-  const shown = withStatus.filter((x) => filter === "all" || x.s.status === filter || (filter === "open" && x.s.status === "empty"));
+  const shown = withStatus
+    .filter((x) => filter === "all" || x.s.status === filter || (filter === "open" && x.s.status === "empty"))
+    .sort((a, b) => {
+      // perdus en bas, du plus récent au plus ancien
+      const la = a.s.status === "lost" ? 1 : 0, lb = b.s.status === "lost" ? 1 : 0;
+      if (la !== lb) return la - lb;
+      return la ? +new Date(b.t.updated_at) - +new Date(a.t.updated_at) : 0;
+    });
   const pickFilter = (f: typeof filter) => {
     setFilter(f);
     sessionStorage.setItem("app-pari:filter", f);
@@ -305,6 +312,7 @@ function TicketCard({ t, me, book, who, unread, compact }: { unread: number; com
         {compact && s.status === "lost" ? (
           <p className="tc-meta tc-lostline">
             <span><BookBadge book={book} size={14} /> Cote {fmtOdds(s.total)}</span>
+            <span className="muted">{timeAgo(t.updated_at)}</span>
             {msgs > 0 && <span><Icon name="chat" size={15} /> {msgs}{unread > 0 && <span className="unread">{unread}</span>}</span>}
             <span className="tc-by"><Avatar emoji={who(t.created_by).emoji} color={who(t.created_by).color} size={18} /> {who(t.created_by).name}</span>
           </p>
