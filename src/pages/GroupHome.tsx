@@ -306,9 +306,10 @@ function TicketCard({ t, me, book, who, unread, compact }: { unread: number; com
           <span><Icon name="ball" size={14} /> {t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""}</span>
           <span><Icon name="users" size={14} /> {players.length} joueur{players.length > 1 ? "s" : ""}</span>
           {compact && s.status === "lost" && <span><BookBadge book={book} size={14} /> Cote {fmtOdds(s.total)}</span>}
+          {compact && s.status === "lost" && t.mode === "closed" && <span aria-label="Ticket fermé"><Icon name="lock" size={14} /></span>}
           <span className="tc-by"><Avatar emoji={who(t.created_by).emoji} color={who(t.created_by).color} size={18} /> {who(t.created_by).name}</span>
         </p>
-        {(t.mode === "closed" || lockText) && (
+        {((t.mode === "closed" && !(compact && s.status === "lost")) || lockText) && (
           <p className="tc-lock" aria-label={t.mode === "closed" ? "Ticket fermé" : undefined}>
             {t.mode === "closed" && <Icon name="lock" size={14} />}
             {lockText}
