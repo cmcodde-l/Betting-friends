@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { loadTickets, rememberGroup, useRealtime } from "../lib/data";
-import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, timeAgo, whenShort } from "../lib/format";
+import { errorText, fmtEuros, fmtOdds, STATUS_LABEL, type TicketStatus, ticketSummary, whenShort } from "../lib/format";
 import type { Book, SharedTicket } from "../lib/types";
 import { Avatar, BookBadge, Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
 import { Chat } from "../components/Chat";
@@ -133,7 +133,7 @@ export default function GroupHome() {
           </div>
         ) : (
           <ul className="ticket-list">
-            {shown.map(({ t }) => <TicketCard key={t.id} t={t} unread={unread[t.id] ?? 0} me={me} book={book} who={who} />)}
+            {shown.map(({ t }) => <TicketCard key={t.id} t={t} compact={filter === "all"} unread={unread[t.id] ?? 0} me={me} book={book} who={who} />)}
             {shown.length === 0 && <li className="muted center" style={{ padding: 24 }}>Aucun ticket dans cette catégorie.</li>}
           </ul>
         )}
@@ -283,7 +283,7 @@ export default function GroupHome() {
   );
 }
 
-function TicketCard({ t, me, book, who, unread }: { unread: number; t: SharedTicket; me: string; book: any; who: (id: string) => { name: string; emoji: string; color: string | null } }) {
+function TicketCard({ t, me, book, who, unread, compact }: { unread: number; compact: boolean; t: SharedTicket; me: string; book: any; who: (id: string) => { name: string; emoji: string; color: string | null } }) {
   const { profile } = useAuth();
   const s = ticketSummary(t.shared_picks, book, Date.now(), t.imported);
   const mine = t.shared_stakes.find((x) => x.user_id === me);
@@ -305,6 +305,7 @@ function TicketCard({ t, me, book, who, unread }: { unread: number; t: SharedTic
         <p className="tc-meta">
           <span><Icon name="ball" size={14} /> {t.shared_picks.length} match{t.shared_picks.length > 1 ? "s" : ""}</span>
           <span><Icon name="users" size={14} /> {players.length} joueur{players.length > 1 ? "s" : ""}</span>
+          {compact && s.status === "lost" && <span><BookBadge book={book} size={14} /> Cote {fmtOdds(s.total)}</span>}
           <span className="tc-by"><Avatar emoji={who(t.created_by).emoji} color={who(t.created_by).color} size={18} /> {who(t.created_by).name}</span>
         </p>
         {(modeText || lockText) && (
@@ -313,7 +314,7 @@ function TicketCard({ t, me, book, who, unread }: { unread: number; t: SharedTic
             {[modeText, lockText].filter(Boolean).join(" · ")}
           </p>
         )}
-        <div className="tc-figures">
+        {!(compact && s.status === "lost") && <div className="tc-figures">
           <span className="fig">
             <small><BookBadge book={book} size={14} /> Cote</small>
             <b>{fmtOdds(s.total)}</b>
@@ -326,14 +327,14 @@ function TicketCard({ t, me, book, who, unread }: { unread: number; t: SharedTic
             <small>{s.status === "won" ? (mine?.played ? "J'ai gagné" : "Gagné") : s.status === "lost" ? "Perdu" : "Gain"}</small>
             <b>{s.total ? fmtEuros(stake * s.total, 2) : "–"}</b>
           </span>
-        </div>
+        </div>}
         <div className="tc-foot">
           <span className="muted tc-who">
             {players.length === 0 ? "Personne n'a encore joué" : `Joué par ${players.map((x) => who(x.user_id).name).join(", ")}`}
           </span>
           <span className="counts">
             {msgs > 0 && <span><Icon name="chat" size={15} /> {msgs}{unread > 0 && <span className="unread" aria-label={`${unread} message${unread > 1 ? "s" : ""} non lu${unread > 1 ? "s" : ""}`}>{unread}</span>}</span>}
-            <span className="muted">{timeAgo(t.updated_at)}</span>
+            <span className="muted">Créé {new Date(t.created_at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "numeric", month: "short" })}</span>
           </span>
         </div>
       </Link>
