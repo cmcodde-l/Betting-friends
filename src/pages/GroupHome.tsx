@@ -59,8 +59,12 @@ export default function GroupHome() {
     sessionStorage.setItem("app-pari:filter", f);
   };
 
+  const [unread, setUnread] = useState<Record<string, number>>({});
   const load = useCallback(() => {
     loadTickets(group.id).then(setTickets).catch((e) => toast(errorText(e)));
+    supabase.rpc("unread_counts", { p_group: group.id }).then(({ data }) => {
+      setUnread(Object.fromEntries(((data ?? []) as { ticket_id: string | null; n: number }[]).map((r) => [r.ticket_id ?? "group", Number(r.n)])));
+    });
   }, [group.id, toast]);
   useEffect(load, [load]);
   useRealtime(`home-${group.id}`, [
@@ -68,6 +72,8 @@ export default function GroupHome() {
     { table: "messages", filter: `group_id=eq.${group.id}`, event: "INSERT" },
     { table: "shared_stakes" },
     { table: "shared_reactions" },
+    { table: "chat_reads" },
+    { table: "group_chat_reads" },
   ], load);
 
   async function create(mode: "open" | "closed") {
@@ -94,7 +100,7 @@ export default function GroupHome() {
 
       {!(typing && tab === "chat") && <InstallBanner />}
       <div className="tabs-wrap">
-        <Segmented value={tab} onChange={setTab} options={[{ value: "tickets", label: <>Tickets <span className="count">{tickets?.length ?? 0}</span></> }, { value: "chat", label: "Chat" }]} />
+        <Segmented value={tab} onChange={setTab} options={[{ value: "tickets", label: <>Tickets <span className="count">{tickets?.length ?? 0}</span></> }, { value: "chat", label: <>Chat {unread.group > 0 && tab !== "chat" && <span className="unread">{unread.group}</span>}</> }]} />
       </div>
       {tab === "chat" ? (
         <Chat groupId={group.id} me={me} who={who} onTyping={setTyping} />
@@ -127,7 +133,7 @@ export default function GroupHome() {
           </div>
         ) : (
           <ul className="ticket-list">
-            {shown.map(({ t }) => <TicketCard key={t.id} t={t} me={me} book={book} who={who} />)}
+            {shown.map(({ t }) => <TicketCard key={t.id} t={t} unread={unread[t.id] ?? 0} me={me} book={book} who={who} />)}
             {shown.length === 0 && <li className="muted center" style={{ padding: 24 }}>Aucun ticket dans cette catégorie.</li>}
           </ul>
         )}
@@ -277,7 +283,7 @@ export default function GroupHome() {
   );
 }
 
-function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: any; who: (id: string) => { name: string; emoji: string; color: string | null } }) {
+function TicketCard({ t, me, book, who, unread }: { unread: number; t: SharedTicket; me: string; book: any; who: (id: string) => { name: string; emoji: string; color: string | null } }) {
   const { profile } = useAuth();
   const s = ticketSummary(t.shared_picks, book, Date.now(), t.imported);
   const mine = t.shared_stakes.find((x) => x.user_id === me);
@@ -326,7 +332,7 @@ function TicketCard({ t, me, book, who }: { t: SharedTicket; me: string; book: a
             {players.length === 0 ? "Personne n'a encore joué" : `Joué par ${players.map((x) => who(x.user_id).name).join(", ")}`}
           </span>
           <span className="counts">
-            {msgs > 0 && <span><Icon name="chat" size={15} /> {msgs}</span>}
+            {msgs > 0 && <span><Icon name="chat" size={15} /> {msgs}{unread > 0 && <span className="unread" aria-label={`${unread} message${unread > 1 ? "s" : ""} non lu${unread > 1 ? "s" : ""}`}>{unread}</span>}</span>}
             <span className="muted">{timeAgo(t.updated_at)}</span>
           </span>
         </div>
