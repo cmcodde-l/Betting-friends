@@ -2,28 +2,29 @@ import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { notify, supabase } from "../lib/supabase";
 import { bookName, errorText, fmtOdds, oddOf, outcomeShort, pickLabel, whenShort } from "../lib/format";
-import { planTicket, totalOf, posToOdds, oddsToPos, TICKS } from "../lib/betsyTicket";
+import { planByMin, totalOf, MAX_LEGS, MIN_LEGS, type Cand } from "../lib/betsyTicket";
 import type { Book, MatchEvent, Outcome } from "../lib/types";
 import { Icon, Sheet, useToast } from "./ui";
 
 const fmtNum = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-type Leg = { ev: MatchEvent; pick: Outcome; odd: number; w: number; conf: string | null };
+type Leg = { ev: MatchEvent; pick: Outcome; odd: number; second: boolean; conf: string | null };
+type PoolItem = { ev: MatchEvent; conf: string | null; opts: { pick: Outcome; odd: number; p: number }[] };
 
 
 export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: string; me: string; book: Book; onClose: () => void }) {
   const nav = useNavigate();
   const toast = useToast();
-  const [pos, setPos] = useState(() => oddsToPos(100));
-  const target = posToOdds(pos);
-  const top = pos >= 1000;
-  const lo = Math.round(target * 0.8 * 100) / 100, hi = top ? Infinity : Math.round(target * 1.2 * 100) / 100;
+  const [minOdds, setMinOdds] = useState("20");
+  const [count, setCount] = useState(4);
+  const minVal = Math.min(Math.max(Number(minOdds.replace(",", ".")) || 0, 0), 100000);
+  const perLeg = minVal > 1 ? Math.pow(minVal, 1 / count) : 1;
   const [state, setState] = useState<"pick" | "working" | "review" | "saving">("pick");
   const [progress, setProgress] = useState("");
   const [legs, setLegs] = useState<Leg[]>([]);
-  const pool = useRef<Leg[] | null>(null);
+  const pool = useRef<PoolItem[] | null>(null);
 
   // Les pronos de Betsy (probabilités enregistrées avant le match) pour les 2 prochains jours, avec la cote de ton bookmaker
-  async function buildPool(): Promise<Leg[]> {
+  async function buildPool(): Promise<PoolItem[]> {
     const now = Date.now();
     setProgress("Betsy relit ses pronos…");
     const { data: pr, error } = await supabase.from("model_predictions").select("event_id, pick, p1, px, p2, confidence")
@@ -33,13 +34,21 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
     if (!rows.length) return [];
     const { data: evs } = await supabase.from("odds_events").select("id, league, country, commence_time, home_team, away_team, odds").in("id", rows.map((r) => r.event_id));
     const byId = new Map<string, MatchEvent>(((evs ?? []) as MatchEvent[]).map((e) => [e.id, e]));
-    const out: Leg[] = [];
+    const out: PoolItem[] = [];
     for (const r of rows) {
       const ev = byId.get(r.event_id);
       if (!ev) continue;
-      const odd = oddOf(ev.odds, book, r.pick);
-      const prob = r.pick === "1" ? r.p1 : r.pick === "2" ? r.p2 : r.px;
-      if (odd) out.push({ ev, pick: r.pick, odd, w: Math.max(Number(prob), 0.05) * 4, conf: r.confidence });
+      const prob = (o: Outcome) => Number(o === "1" ? r.p1 : o === "2" ? r.p2 : r.px);
+      const first = oddOf(ev.odds, book, r.pick);
+      if (!first) continue;
+      const opts = [{ pick: r.pick, odd: first, p: prob(r.pick) }];
+      // 2e choix : l'autre issue la plus probable selon Betsy
+      const others = (["1", "X", "2"] as Outcome[]).filter((o) => o !== r.pick).sort((a, b) => prob(b) - prob(a));
+      for (const o of others) {
+        const od = oddOf(ev.odds, book, o);
+        if (od) { opts.push({ pick: o, odd: od, p: prob(o) }); break; }
+      }
+      out.push({ ev, conf: r.confidence, opts });
     }
     return out;
   }
@@ -49,14 +58,21 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
     try {
       if (!pool.current) pool.current = await buildPool();
       setProgress("Betsy compose ton ticket…");
-      const cands = pool.current;
-      const plan = planTicket(cands.map((c) => ({ id: c.ev.id, odd: c.odd, w: c.w })), lo, hi);
-      if (!plan) {
-        toast(cands.length < 4 ? "Pas assez de pronos pour le moment : Betsy en prépare de nouveaux toutes les 2 heures." : "Je n'ai pas trouvé de combinaison autour de cette cote : essaie une autre cote visée.");
+      if (minVal < 2) {
+        toast("Mets une cote minimum d'au moins 2.");
         return setState("pick");
       }
-      const byId = new Map(cands.map((c) => [c.ev.id, c]));
-      setLegs(plan.map((p) => byId.get(p.id)!).sort((a, b) => Date.parse(a.ev.commence_time) - Date.parse(b.ev.commence_time)));
+      const cands: Cand[] = pool.current.map((c) => ({ id: c.ev.id, opts: c.opts.map((o) => ({ pick: o.pick, odd: o.odd, p: o.p })) }));
+      const { legs: plan, maxFound } = planByMin(cands, count, minVal);
+      if (!plan) {
+        toast(pool.current.length < count
+          ? `Betsy n'a que ${pool.current.length} prono${pool.current.length > 1 ? "s" : ""} à proposer pour le moment : baisse le nombre de matchs ou reviens plus tard.`
+          : `Avec ${count} matchs, je n'atteins que ${fmtNum(Math.floor(maxFound * 100) / 100)}. Ajoute des matchs ou baisse la cote minimum.`);
+        return setState("pick");
+      }
+      const byId = new Map(pool.current.map((c) => [c.ev.id, c]));
+      setLegs(plan.map((p) => ({ ev: byId.get(p.id)!.ev, pick: p.opt.pick as Outcome, odd: p.opt.odd, second: p.second, conf: byId.get(p.id)!.conf }))
+        .sort((a, b) => Date.parse(a.ev.commence_time) - Date.parse(b.ev.commence_time)));
       setState("review");
     } catch (e) {
       toast(errorText(e));
@@ -95,16 +111,24 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
       {state === "pick" && (
         <>
           <p className="muted small" style={{ marginBottom: 12 }}>
-            Betsy compose une base de combiné à partir de ses pronos (voir « Mes pronos »). Fais glisser la jauge jusqu'à la cote que tu vises, puis modifie le ticket à ta guise.
+            Betsy compose une base de combiné à partir de ses pronos (voir « Mes pronos »). Dis-lui la cote minimum et le nombre de matchs : elle part de ses choix les plus sûrs et passe à un 2e choix, plus risqué, quand il faut monter la cote.
           </p>
           <div className="gauge">
-            <span className="gauge-label">Cote visée</span>
-            <b className="gauge-val">{top ? "1 000+" : fmtNum(target)}</b>
-            <input type="range" min={0} max={1000} step={1} value={pos} onChange={(e) => setPos(Number(e.target.value))} aria-label="Cote visée" style={{ ["--p" as string]: `${pos / 10}%` }} />
-            <div className="gauge-ticks" aria-hidden="true">
-              {TICKS.map((t) => <span key={t} style={{ left: `${oddsToPos(t) / 10}%` }}>{t >= 1000 ? "1 000+" : t}</span>)}
+            <label className="gauge-label" htmlFor="min-odds">Cote minimum</label>
+            <input id="min-odds" className="gauge-input" inputMode="decimal" value={minOdds} onChange={(e) => setMinOdds(e.target.value.replace(/[^\d.,]/g, "").slice(0, 7))} />
+            <div className="gauge-chips">
+              {[10, 50, 100, 500, 1000].map((v) => (
+                <button key={v} className={minVal === v ? "on" : ""} onClick={() => setMinOdds(String(v))}>{v >= 1000 ? "1 000" : v}</button>
+              ))}
             </div>
-            <p className="gauge-range">{top ? `Cote totale à partir de ${fmtNum(lo)}` : `Cote totale entre ${fmtNum(lo)} et ${fmtNum(hi)}`}</p>
+            <div className="gauge-sep" />
+            <span className="gauge-label">Nombre de matchs</span>
+            <div className="count-step">
+              <button aria-label="Un match de moins" disabled={count <= MIN_LEGS} onClick={() => setCount((c) => Math.max(MIN_LEGS, c - 1))}>−</button>
+              <b>{count}</b>
+              <button aria-label="Un match de plus" disabled={count >= MAX_LEGS} onClick={() => setCount((c) => Math.min(MAX_LEGS, c + 1))}>+</button>
+            </div>
+            <p className="gauge-range">{minVal > 1 ? `Environ ${fmtNum(Math.round(perLeg * 100) / 100)} de cote par match en moyenne` : "Choisis une cote minimum"}</p>
           </div>
           <button className="btn primary block big" style={{ marginTop: 14 }} onClick={generate}><Icon name="spark" /> Générer</button>
         </>
@@ -113,7 +137,7 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
       {(state === "review" || state === "saving") && (
         <>
           <p className="muted small" style={{ marginBottom: 10 }}>
-            Cote visée {top ? "1 000+" : fmtNum(target)} · {legs.length} matchs · cote totale <b>{fmtOdds(total)}</b> chez {bookName(book)}
+            Cote min. {fmtNum(minVal)} · {legs.length} matchs · cote totale <b>{fmtOdds(total)}</b> chez {bookName(book)}
           </p>
           <ul className="imp-list">
             {legs.map((l) => (
@@ -124,7 +148,7 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
                     <small className="muted">
                       {pickLabel({ pick: l.pick, home: l.ev.home_team, away: l.ev.away_team })} ({outcomeShort(l.pick)}) · {whenShort(l.ev.commence_time)}
                     </small>
-                    <small className="imp-tag">Confiance {l.conf}</small>
+                    <small className={`imp-tag${l.second ? " risky" : ""}`}>{l.second ? "2e choix de Betsy · plus risqué" : `Confiance ${l.conf}`}</small>
                   </span>
                   <span className="imp-odds">{fmtOdds(l.odd)}</span>
                 </div>

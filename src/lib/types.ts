@@ -8,6 +8,7 @@ export type Profile = {
   display_name: string;
   avatar_emoji: string;
   notif_level: "tout" | "essentiel" | "resultat" | "aucune";
+  notif_off: string[];
   bookmaker: Book;
   default_stake: number;
   avatar_color: string | null;

@@ -1,4 +1,4 @@
-// Notifications déclenchées par l'app : nouveau ticket collectif et message dans son chat.
+// Notifications déclenchées par l'app : nouveau ticket, message dans un ticket, message dans le chat du groupe.
 import { admin, errorMessage, isMember, json, preflight, requireUser } from "../_shared/http.ts";
 import { groupMemberIds, sendPushes } from "../_shared/push.ts";
 
@@ -42,8 +42,23 @@ Deno.serve(async (req) => {
       return json({ sent });
     }
 
+    if (type === "group_message") {
+      const { data: m } = await admin.from("messages").select("id, group_id, user_id, body, group_chat").eq("id", id).single();
+      if (!m || m.user_id !== user.id || !m.group_chat || !(await isMember(user.id, m.group_id))) {
+        return json({ error: "Message introuvable" }, 404);
+      }
+      const { data: g } = await admin.from("groups").select("name").eq("id", m.group_id).single();
+      const ids = await groupMemberIds(m.group_id, user.id);
+      const sent = await sendPushes(ids.map((uid) => ({
+        userId: uid,
+        type: "group_chat",
+        payload: { title: `💬 ${name} · ${cut(g?.name ?? "Groupe", 40)}`, body: cut(m.body), url: `/g/${m.group_id}`, tag: `gchat-${m.group_id}` },
+      })));
+      return json({ sent });
+    }
+
     if (type === "test") {
-      const sent = await sendPushes([{ userId: user.id, type: "ticket", payload: { title: "🔔 Notifications activées", body: "Tu seras prévenu des nouveaux tickets et des messages.", url: "/" } }]);
+      const sent = await sendPushes([{ userId: user.id, type: "test", payload: { title: "🔔 Notifications activées", body: "Tu seras prévenu des nouveaux tickets et des messages.", url: "/" } }]);
       return json({ sent });
     }
 

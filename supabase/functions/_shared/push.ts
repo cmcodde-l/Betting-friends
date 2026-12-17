@@ -35,29 +35,12 @@ async function server(): Promise<webpush.ApplicationServer> {
 
 export type PushPayload = { title: string; body: string; url?: string; tag?: string };
 
-export type NotifLevel = "tout" | "essentiel" | "resultat" | "aucune";
-const RANK: Record<NotifLevel, number> = { aucune: 0, resultat: 1, essentiel: 2, tout: 3 };
-
-// Niveau minimal requis pour chaque type de notification
-export const NEEDS: Record<string, NotifLevel> = {
-  goal: "tout",
-  kickoff: "tout",
-  red: "tout",
-  chat: "tout",
-  friend_lost: "tout",
-  selection: "essentiel",
-  new_ticket: "essentiel",
-  collective: "essentiel",
-  poll: "essentiel",
-  friend_won: "essentiel",
-  ticket: "resultat",
-};
-
-export async function levelsFor(userIds: string[]): Promise<Map<string, NotifLevel>> {
-  const map = new Map<string, NotifLevel>();
+// Chaque personne choisit les notifications qu'elle reçoit : profiles.notif_off liste celles qu'elle a coupées.
+export async function prefsFor(userIds: string[]): Promise<Map<string, { off: Set<string>; none: boolean }>> {
+  const map = new Map<string, { off: Set<string>; none: boolean }>();
   if (userIds.length === 0) return map;
-  const { data } = await admin.from("profiles").select("id, notif_level").in("id", userIds);
-  for (const p of data ?? []) map.set(p.id, p.notif_level as NotifLevel);
+  const { data } = await admin.from("profiles").select("id, notif_level, notif_off").in("id", userIds);
+  for (const p of data ?? []) map.set(p.id, { off: new Set((p.notif_off ?? []) as string[]), none: p.notif_level === "aucune" });
   return map;
 }
 
@@ -65,8 +48,11 @@ export async function levelsFor(userIds: string[]): Promise<Map<string, NotifLev
 export async function sendPushes(items: { userId: string; type: string; payload: PushPayload }[]): Promise<number> {
   if (items.length === 0) return 0;
   const userIds = [...new Set(items.map((i) => i.userId))];
-  const levels = await levelsFor(userIds);
-  const allowed = items.filter((i) => RANK[levels.get(i.userId) ?? "essentiel"] >= RANK[(NEEDS[i.type] ?? "essentiel") as NotifLevel]);
+  const prefs = await prefsFor(userIds);
+  const allowed = items.filter((i) => {
+    const p = prefs.get(i.userId);
+    return p && !p.none && !p.off.has(i.type);
+  });
   if (allowed.length === 0) return 0;
 
   const { data: subs } = await admin

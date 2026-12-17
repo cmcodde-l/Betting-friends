@@ -9,10 +9,14 @@ import { Avatar, BookBadge, Icon, Sheet, Switch, useToast } from "../components/
 import { InstallHelp, useInstallAction } from "../components/Install";
 import { Logo } from "../components/Logo";
 
-const LEVELS: { v: Profile["notif_level"]; t: string }[] = [
-  { v: "tout", t: "Tout" },
-  { v: "essentiel", t: "Tickets" },
-  { v: "aucune", t: "Rien" },
+// Notifications qu'on peut recevoir. `soon` : pas encore envoyées, affichées pour info.
+const NOTIFS: { key: string; title: string; hint: string; soon?: boolean }[] = [
+  { key: "new_ticket", title: "Nouveau ticket d'un pote", hint: "Quand quelqu'un lance un ticket dans un de tes groupes." },
+  { key: "chat", title: "Messages d'un ticket", hint: "Chaque message écrit dans le chat d'un ticket." },
+  { key: "group_chat", title: "Messages du groupe", hint: "Chaque message du chat général d'un groupe." },
+  { key: "result", title: "Résultat de mes tickets", hint: "Gagné ou perdu, dès que le dernier match est joué.", soon: true },
+  { key: "lock", title: "Ticket bientôt verrouillé", hint: "Un rappel avant le coup d'envoi du premier match.", soon: true },
+  { key: "friend", title: "Un pote gagne ou perd", hint: "Le résultat des tickets de tes potes.", soon: true },
 ];
 
 export default function Settings() {
@@ -119,16 +123,26 @@ export default function Settings() {
             </span>
             {support.ok && (busy ? <div className="spinner" /> : <Switch on={pushOn} onChange={togglePush} label="Notifications sur cet appareil" />)}
           </div>
-          <div className="segmented compact" role="radiogroup" aria-label="Notifications reçues">
-            {LEVELS.map((l) => (
-              <button key={l.v} role="radio" aria-checked={profile.notif_level === l.v} className={profile.notif_level === l.v ? "on" : ""} onClick={() => save({ notif_level: l.v })}>
-                {l.t}
-              </button>
-            ))}
-          </div>
-          <p className="muted small" style={{ marginTop: 8 }}>
-            {profile.notif_level === "tout" ? "Nouveaux tickets et messages du chat." : profile.notif_level === "aucune" ? "Aucune notification." : "Seulement quand un pote lance un ticket."}
-          </p>
+          <ul className="notif-list">
+            {NOTIFS.map((n) => {
+              const on = !(profile.notif_off ?? []).includes(n.key);
+              return (
+                <li key={n.key} className={n.soon ? "soon" : ""}>
+                  <span className="grow">
+                    <b>{n.title}{n.soon && <em className="soon-tag">Bientôt</em>}</b>
+                    <small className="muted">{n.hint}</small>
+                  </span>
+                  {n.soon ? <Switch on={false} onChange={() => {}} label={`${n.title} (bientôt)`} /> : (
+                    <Switch on={on} label={n.title} onChange={(v) => {
+                      const off = new Set(profile.notif_off ?? []);
+                      if (v) off.delete(n.key); else off.add(n.key);
+                      save({ notif_off: [...off] });
+                    }} />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </section>
 
         {!install.installed && (

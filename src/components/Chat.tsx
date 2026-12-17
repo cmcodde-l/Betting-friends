@@ -125,7 +125,7 @@ export function Chat({ ticketId, groupId, me, who, onCount, onTyping }: {
     if (error) return toast(errorText(error));
     setText("");
     setMessages((m) => (m && !m.some((x) => x.id === data.id) ? [...m, data as Message] : m));
-    if (!isGroup) notify("message", data.id);
+    notify(isGroup ? "group_message" : "message", data.id);
     input.current?.focus();
   }
 

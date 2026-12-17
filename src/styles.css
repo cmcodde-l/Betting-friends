@@ -1002,18 +1002,30 @@ html:has(.screen.auth) #root { height: auto; }
 .ticket-card.st-lost .tc-lostline .muted { color: var(--ink-3); font-weight: 600; font-size: 12.5px; }
 .tc-lostline { gap: 4px 9px; }
 
-/* jauge Ticket Betsy */
+/* Ticket Betsy : cote minimum et nombre de matchs */
 .gauge { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px 12px; text-align: center; }
 .gauge-label { display: block; color: var(--ink-2); font-size: 14px; }
-.gauge-val { display: block; font-size: 52px; line-height: 1.05; margin: 2px 0 12px; color: var(--ink); }
-.gauge input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 28px; background: transparent; margin: 0; touch-action: pan-y; }
-.gauge input[type=range]::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(to right, var(--anis) var(--p), #dfe5dc var(--p)); }
-.gauge input[type=range]::-moz-range-track { height: 12px; border-radius: 6px; background: #dfe5dc; }
-.gauge input[type=range]::-moz-range-progress { height: 12px; border-radius: 6px; background: var(--anis); }
-.gauge input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); margin-top: -9px; }
-.gauge input[type=range]::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; }
-.gauge-ticks { position: relative; height: 20px; margin: 4px 12px 10px; font-size: 13px; color: var(--ink-2); }
-.gauge-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
-.gauge-ticks span:first-child { transform: translateX(-30%); }
-.gauge-ticks span:last-child { transform: translateX(-80%); }
+.gauge-input { display: block; width: 100%; border: 0; background: transparent; text-align: center; font: inherit; font-weight: 800; font-size: 48px; line-height: 1.1; color: var(--ink); padding: 2px 0 8px; outline: none; }
+.gauge-input:focus { box-shadow: 0 2px 0 var(--anis-2); }
+.gauge-chips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.gauge-chips button { border: 1px solid var(--line); background: var(--paper, #ebefe8); border-radius: 999px; padding: 6px 12px; font-weight: 700; color: var(--ink); font-size: 14px; }
+.gauge-chips button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.gauge-sep { height: 1px; background: var(--line); margin: 14px 0 10px; }
+.count-step { display: flex; align-items: center; justify-content: center; gap: 22px; max-width: none; height: auto; margin: 6px 0 12px; }
+.count-step b { font-size: 40px; min-width: 52px; line-height: 1; }
+.count-step button { width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper, #ebefe8); font-size: 26px; font-weight: 700; color: var(--ink); line-height: 1; }
+.count-step button:disabled { opacity: .35; }
 .gauge-range { border-top: 1px solid var(--line); padding-top: 10px; margin: 0; font-weight: 700; font-size: 15px; }
+.imp-tag.risky { color: var(--loss); font-weight: 700; }
+.lb-rate { text-align: right; white-space: nowrap; }
+.lb-rate small { display: block; font-size: 11px; font-weight: 600; color: var(--ink-3); font-stretch: normal; }
+.lb-rate.pos { color: var(--win); }
+.lb-rate.neg { color: var(--loss); }
+
+/* liste des notifications */
+.notif-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.notif-list li { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.notif-list li b { display: block; font-size: 15px; }
+.notif-list li small { display: block; font-size: 12.5px; margin-top: 2px; }
+.notif-list li.soon { opacity: .55; pointer-events: none; }
+.soon-tag { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--line); color: var(--ink-2); vertical-align: 1px; }
