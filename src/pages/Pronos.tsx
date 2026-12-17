@@ -178,7 +178,7 @@ export default function Pronos() {
             <section key={label}>
               <h3 className="list-h">{label}</h3>
               <ul className="pn-list">
-                {list.map((p) => <PronoCard key={p.event_id} p={p} open={open === p.event_id} onToggle={() => setOpen(open === p.event_id ? null : p.event_id)} checked={sel.has(p.event_id) && lockable(p)} odds={odds.get(p.event_id)} book={book} canCheck={lockable(p)} onCheck={() => toggle(p.event_id)} />)}
+                {list.map((p) => <PronoCard key={p.event_id} engine={engine} p={p} open={open === p.event_id} onToggle={() => setOpen(open === p.event_id ? null : p.event_id)} checked={sel.has(p.event_id) && lockable(p)} odds={odds.get(p.event_id)} book={book} canCheck={lockable(p)} onCheck={() => toggle(p.event_id)} />)}
               </ul>
             </section>
           ))}
@@ -255,7 +255,7 @@ export default function Pronos() {
   );
 }
 
-function PronoCard({ p, open, onToggle, checked, canCheck, onCheck, odds, book }: { odds?: MatchEvent["odds"]; book: Book; p: Prono; open: boolean; onToggle: () => void; checked: boolean; canCheck: boolean; onCheck: () => void }) {
+function PronoCard({ p, open, onToggle, checked, canCheck, onCheck, odds, book, engine }: { engine: string; odds?: MatchEvent["odds"]; book: Book; p: Prono; open: boolean; onToggle: () => void; checked: boolean; canCheck: boolean; onCheck: () => void }) {
   const probs: [Outcome, number][] = [["1", p.p1], ["X", p.px], ["2", p.p2]];
   const live = Date.parse(p.kickoff) <= Date.now();
   return (
@@ -282,7 +282,7 @@ function PronoCard({ p, open, onToggle, checked, canCheck, onCheck, odds, book }
           <p><b>Prono : {OUT[p.pick]}.</b> {p.analysis.summary}</p>
           {!!p.analysis.reasons?.length && <ul>{p.analysis.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>}
           {p.analysis.caution && <p className="muted small">À surveiller : {p.analysis.caution}</p>}
-          <Detail p={p} />
+          <Detail p={p} engine={engine} />
           {p.g1 != null && <p className="muted small">Avis brut de Gemini : {outcomeShort("1")} {pc(p.g1)} · {outcomeShort("X")} {pc(p.gx)} · {outcomeShort("2")} {pc(p.g2)}. Le prono affiché le mélange avec le marché{p.calib?.league ? " et corrige le biais du championnat" : ""}.</p>}
         </div>
       )}
@@ -292,7 +292,7 @@ function PronoCard({ p, open, onToggle, checked, canCheck, onCheck, odds, book }
 }
 
 type DetailData = { intro?: string; main?: { bet: string; why: string }; facts?: { title: string; text: string }[]; score?: { text: string; why?: string }; found?: boolean };
-function Detail({ p }: { p: Prono }) {
+function Detail({ p, engine }: { p: Prono; engine: string }) {
   const toast = useToast();
   const [d, setD] = useState<{ data: DetailData; grounded: boolean } | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -307,10 +307,12 @@ function Detail({ p }: { p: Prono }) {
     setBusy(false);
   }
   if (d === undefined) return null;
-  if (!d) return <button className="btn ghost block" style={{ margin: "6px 0 10px" }} onClick={go} disabled={busy}><Icon name="spark" size={16} /> {busy ? "Betsy cherche les infos…" : "Analyse détaillée"}</button>;
+  const note = engine === "elo" ? <p className="muted small" style={{ margin: "4px 0 6px" }}>Avis de Betsy IA, indépendant du modèle Elo : les deux peuvent se contredire.</p> : null;
+  if (!d) return <>{note}<button className="btn ghost block" style={{ margin: "6px 0 10px" }} onClick={go} disabled={busy}><Icon name="spark" size={16} /> {busy ? "Betsy cherche les infos…" : engine === "elo" ? "Avis détaillé de Betsy IA" : "Analyse détaillée"}</button></>;
   const x = d.data;
   return (
     <div className="pn-detail">
+      {note}
       {x.intro && <p><b>{x.intro}</b></p>}
       {x.main && <><h4>Pronostic principal</h4><p><b>{x.main.bet}.</b> {x.main.why}</p></>}
       {!!x.facts?.length && <><h4>À retenir</h4><ul>{x.facts.map((e, i) => <li key={i}><b>{e.title}</b> : {e.text}</li>)}</ul></>}
