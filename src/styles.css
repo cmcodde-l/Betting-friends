@@ -1029,3 +1029,10 @@ html:has(.screen.auth) #root { height: auto; }
 .notif-list li small { display: block; font-size: 12.5px; margin-top: 2px; }
 .notif-list li.soon { opacity: .55; pointer-events: none; }
 .soon-tag { font-style: normal; font-size: 11px; font-weight: 700; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--line); color: var(--ink-2); vertical-align: 1px; }
+
+/* choix du modèle de pronostic */
+.engine-pick { display: flex; gap: 8px; padding: 0 16px; margin: 4px 0 4px; }
+.engine-pick button { flex: 1; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 9px 10px; font-weight: 700; color: var(--ink-2); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.engine-pick button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.engine-pick em { font-style: normal; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 999px; background: var(--anis); color: var(--ink); }
+.engine-hint { padding: 0 18px; margin: 0 0 6px; font-size: 12.5px; }

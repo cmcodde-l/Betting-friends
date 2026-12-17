@@ -6,6 +6,7 @@ import { bookName, errorText, fmtOdds, oddOf, outcomeShort, pickLabel, whenShort
 import { useAuth } from "../lib/auth";
 import type { Book, Group, MatchEvent, ModelStats, Outcome, Prono } from "../lib/types";
 import { Icon, Loading, Segmented, Sheet, useToast } from "../components/ui";
+import { ENGINES, tableOf, useEngine } from "../lib/engine";
 
 type Tab = "next" | "stats" | "done";
 const pc = (x: number | null | undefined) => (x == null ? "–" : `${Math.round(Number(x) * 100)} %`);
@@ -19,6 +20,7 @@ export default function Pronos() {
   const toast = useToast();
   const { profile } = useAuth();
   const [tab, setTab] = useState<Tab>("next");
+  const [engine, setEngine] = useEngine();
   const [next, setNext] = useState<Prono[] | null>(null);
   const [done, setDone] = useState<Prono[] | null>(null);
   const [stats, setStats] = useState<ModelStats | null>(null);
@@ -40,10 +42,10 @@ export default function Pronos() {
     try {
       const since = new Date().toISOString(); // seulement les matchs à venir ; les autres restent en base pour le bilan
       const [a, b, c, d] = await Promise.all([
-        supabase.from("model_predictions").select("*").is("outcome", null).gt("kickoff", since).order("kickoff").limit(200),
-        supabase.from("model_predictions").select("*").not("outcome", "is", null).order("settled_at", { ascending: false }).limit(60),
-        supabase.rpc("model_stats", { p_days: 365 }),
-        supabase.from("model_notes").select("text").order("id", { ascending: false }).limit(1),
+        supabase.from(tableOf(engine)).select("*").is("outcome", null).gt("kickoff", since).order("kickoff").limit(300),
+        supabase.from(tableOf(engine)).select("*").not("outcome", "is", null).order("settled_at", { ascending: false }).limit(60),
+        supabase.rpc("model_stats", { p_days: 365, p_engine: engine }),
+        engine === "betsy" ? supabase.from("model_notes").select("text").order("id", { ascending: false }).limit(1) : Promise.resolve({ data: null }),
       ]);
       if (a.error) throw a.error;
       const list = (a.data ?? []) as Prono[];
@@ -54,14 +56,14 @@ export default function Pronos() {
       }
       setDone((b.data ?? []) as Prono[]);
       setStats((c.data ?? null) as ModelStats | null);
-      setNotes(d.data?.[0]?.text ?? null);
+      setNotes((d.data as { text: string }[] | null)?.[0]?.text ?? null);
     } catch (e) {
       toast(errorText(e));
       setNext([]);
       setDone([]);
     }
-  }, [toast]);
-  useEffect(() => { load(); }, [load]);
+  }, [toast, engine]);
+  useEffect(() => { setNext(null); setDone(null); setSel(new Set()); setOpen(null); load(); }, [load]);
 
   const lockable = (p: Prono) => Date.parse(p.kickoff) > Date.now() + 6 * 60000;
   const toggle = (id: string) => setSel((o) => { const n = new Set(o); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -110,13 +112,21 @@ export default function Pronos() {
     if (refreshing) return;
     setRefreshing(true);
     try {
+      if (engine === "elo") {
+        const { data, error } = await supabase.rpc("elo_refresh");
+        if (error) throw error;
+        const r = data as { created?: number; learned?: number };
+        toast(r.created ? `${r.created} nouveau${r.created > 1 ? "x" : ""} prono${r.created > 1 ? "s" : ""} Elo` : r.learned ? `${r.learned} résultat${r.learned > 1 ? "s" : ""} appris` : "Rien de nouveau pour l'instant");
+        await load();
+        return;
+      }
       const r = await callFn<{ created?: number; throttled?: boolean; skipped?: string }>("model-run", { method: "POST", body: {} });
       if (r.throttled) toast("Betsy vient de faire le point : réessaie dans quelques minutes.");
       else if (r.skipped) toast("Analyse indisponible pour le moment.");
       else toast(r.created ? `${r.created} nouveau${r.created > 1 ? "x" : ""} prono${r.created > 1 ? "s" : ""}` : "Rien de nouveau pour l'instant");
       await load();
     } catch (e) { toast(errorText(e)); }
-    setRefreshing(false);
+    finally { setRefreshing(false); }
   }
 
   const shown = useMemo(() => (next ?? []).filter((p) => Date.parse(p.kickoff) > Date.now() && (!strong || p.confidence === "forte")), [next, strong]);
@@ -137,6 +147,12 @@ export default function Pronos() {
         <Link to="/" className="back-crumb" aria-label="Retour à mes groupes"><Icon name="back" size={18} /><span>Groupes</span></Link>
         <h1 className="bar-title"><span className="name">Mes pronos</span></h1>
       </header>
+      <div className="engine-pick" role="radiogroup" aria-label="Modèle de pronostic">
+        {ENGINES.map((e) => (
+          <button key={e.value} role="radio" aria-checked={engine === e.value} className={engine === e.value ? "on" : ""} onClick={() => setEngine(e.value)}>{e.label}{e.value === "elo" && <em>test</em>}</button>
+        ))}
+      </div>
+      <p className="muted small engine-hint">{ENGINES.find((e) => e.value === engine)!.hint}</p>
       <div className="tabs-wrap">
         <Segmented value={tab} onChange={setTab} options={[
           { value: "next", label: <>À venir <span className="count">{next.filter((p) => Date.parse(p.kickoff) > Date.now()).length}</span></> },
@@ -156,7 +172,7 @@ export default function Pronos() {
             <button className="pn-refresh" onClick={refresh} disabled={refreshing}>{refreshing ? "Analyse en cours…" : "Actualiser"}</button>
           </div>
           {byDay.length === 0 && (
-            <div className="empty small"><p>{!next.some((p) => Date.parse(p.kickoff) > Date.now()) ? "Aucun prono pour l'instant. Betsy en prépare de nouveaux toutes les 2 heures." : "Aucun prono avec une confiance forte pour le moment."}</p></div>
+            <div className="empty small"><p>{!next.some((p) => Date.parse(p.kickoff) > Date.now()) ? "Aucun prono pour l'instant. Les nouveaux arrivent toutes les 2 heures (30 min pour Elo)." : "Aucun prono avec une confiance forte pour le moment."}</p></div>
           )}
           {byDay.map(([label, list]) => (
             <section key={label}>

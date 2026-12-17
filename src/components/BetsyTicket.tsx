@@ -5,6 +5,7 @@ import { bookName, errorText, fmtOdds, oddOf, outcomeShort, pickLabel, whenShort
 import { planByMin, totalOf, MAX_LEGS, MIN_LEGS, type Cand } from "../lib/betsyTicket";
 import type { Book, MatchEvent, Outcome } from "../lib/types";
 import { Icon, Sheet, useToast } from "./ui";
+import { ENGINES, readEngine, tableOf } from "../lib/engine";
 
 const fmtNum = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 type Leg = { ev: MatchEvent; pick: Outcome; odd: number; second: boolean; conf: string | null };
@@ -27,7 +28,7 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
   async function buildPool(): Promise<PoolItem[]> {
     const now = Date.now();
     setProgress("Betsy relit ses pronos…");
-    const { data: pr, error } = await supabase.from("model_predictions").select("event_id, pick, p1, px, p2, confidence")
+    const { data: pr, error } = await supabase.from(tableOf(readEngine())).select("event_id, pick, p1, px, p2, confidence")
       .is("outcome", null).gt("kickoff", new Date(now + 30 * 60000).toISOString()).lt("kickoff", new Date(now + 72 * 3600000).toISOString()).limit(150);
     if (error) throw error;
     const rows = (pr ?? []) as { event_id: string; pick: Outcome; p1: number; px: number; p2: number; confidence: string | null }[];
@@ -111,7 +112,7 @@ export default function BetsyTicket({ groupId, me, book, onClose }: { groupId: s
       {state === "pick" && (
         <>
           <p className="muted small" style={{ marginBottom: 12 }}>
-            Betsy compose une base de combiné à partir de ses pronos (voir « Mes pronos »). Dis-lui la cote minimum et le nombre de matchs : elle part de ses choix les plus sûrs et passe à un 2e choix, plus risqué, quand il faut monter la cote.
+            Betsy compose une base de combiné à partir des pronos du modèle choisi dans « Mes pronos » (actuellement : {ENGINES.find((e) => e.value === readEngine())!.label}). Dis-lui la cote minimum et le nombre de matchs : elle part de ses choix les plus sûrs et passe à un 2e choix, plus risqué, quand il faut monter la cote.
           </p>
           <div className="gauge">
             <label className="gauge-label" htmlFor="min-odds">Cote minimum</label>
