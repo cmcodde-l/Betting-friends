@@ -5,7 +5,7 @@ export type Engine = "betsy" | "elo";
 const KEY = "app-pari:engine";
 export const ENGINES: { value: Engine; label: string; table: "model_predictions" | "elo_predictions"; hint: string }[] = [
   { value: "betsy", label: "Betsy IA", table: "model_predictions", hint: "Analyse de l'IA, mélangée aux cotes des bookmakers." },
-  { value: "elo", label: "Elo", table: "elo_predictions", hint: "Notes de force apprises sur les résultats, avec classement, forme et avantage du terrain." },
+  { value: "elo", label: "Elo", table: "elo_predictions", hint: "Notes de force apprises sur 2 400 matchs depuis août (16 championnats), avec classement, forme et avantage du terrain." },
 ];
 
 export function readEngine(): Engine {
