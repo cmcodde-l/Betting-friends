@@ -1,7 +1,7 @@
 // « Mes pronos » : chaque passage (cron) règle les pronos dont le match est fini, tire des leçons des erreurs,
 // met à jour le bilan fourni à l'IA, puis pronostique (probabilités 1/N/2) les matchs des 48 prochaines heures.
-// Le prono est écrit AVANT le match et ne change plus. Gemini n'utilise pas les cotes : on les garde à part
-// pour mesurer si l'IA fait mieux ou moins bien que le bookmaker.
+// Le prono est écrit AVANT le match et ne change plus. Betsy IA est indépendante des bookmakers : les cotes
+// sont gardées à part, uniquement pour comparer.
 import { admin, errorMessage, json, preflight, requireUser } from "../_shared/http.ts";
 import { callGeminiJson, hasGeminiKey } from "../_shared/gemini.ts";
 
@@ -30,17 +30,13 @@ function marketOf(odds: any): { p1: number; px: number; p2: number; book: string
 }
 const argmax = (p1: number, px: number, p2: number): "1" | "X" | "2" => (p1 >= px && p1 >= p2 ? "1" : p2 >= px && p2 > p1 ? "2" : px > p1 && px >= p2 ? "X" : "1");
 
-// ---------- Réglages : poids de Gemini face au bookmaker, correction par championnat ----------
+// ---------- Réglages : correction par championnat ----------
 type Tuning = { w: number; bias: Record<string, { n: number; d1: number; dx: number; d2: number }> };
 async function getTuning(): Promise<Tuning> {
-  const { data: st } = await admin.rpc("model_stats", { p_days: 365 });
-  const n = Number(st?.market_n ?? 0);
-  let w = 0.4; // peu de recul : on s'appuie surtout sur le marché
-  if (n >= 30 && st?.brier_g != null && st?.market_brier != null) w = Math.min(0.85, Math.max(0.15, 0.5 + (Number(st.market_brier) - Number(st.brier_g)) * 4));
   const { data: bias } = await admin.rpc("league_bias", { p_min: 12 });
-  return { w, bias: bias ?? {} };
+  return { w: 1, bias: bias ?? {} };
 }
-function finalize(g: number[], mk: { p1: number; px: number; p2: number } | null, league: string | null, t: Tuning) {
+function finalize(g: number[], league: string | null, t: Tuning) {
   let v = g.slice();
   const b = t.bias[league ?? "Autre"];
   let calib: Record<string, unknown> | null = null;
@@ -50,9 +46,9 @@ function finalize(g: number[], mk: { p1: number; px: number; p2: number } | null
     calib = { n: b.n, d1: Math.round(c(b.d1) * 1000) / 1000, dx: Math.round(c(b.dx) * 1000) / 1000, d2: Math.round(c(b.d2) * 1000) / 1000 };
   }
   let s = v[0] + v[1] + v[2]; v = v.map((x) => x / s);
-  if (mk) v = [t.w * v[0] + (1 - t.w) * mk.p1, t.w * v[1] + (1 - t.w) * mk.px, t.w * v[2] + (1 - t.w) * mk.p2];
+  // Betsy IA est indépendante des bookmakers : plus aucun mélange avec le marché (les cotes ne servent qu'à comparer).
   v = v.map((x) => Math.max(x, 0.03)); s = v[0] + v[1] + v[2];
-  return { p: v.map((x) => Math.round((x / s) * 1000) / 1000), calib, w: mk ? t.w : 1 };
+  return { p: v.map((x) => Math.round((x / s) * 1000) / 1000), calib, w: 1 };
 }
 
 // ---------- Bilan fourni à l'IA ----------
@@ -64,12 +60,8 @@ async function buildNotes(): Promise<{ id: number | null; text: string; n: numbe
   if (n < 8) {
     lines.push(`Seulement ${n} pronos réglés pour l'instant : pas assez pour tirer des conclusions. Reste prudent : évite les probabilités extrêmes (au-delà de 75 %) et garde 20 à 30 % pour le nul quand le match est serré.`);
   } else {
-    const acc = Number(st.accuracy), mk = st.market_accuracy == null ? null : Number(st.market_accuracy);
-    lines.push(`Sur ${n} matchs réglés, ton pronostic principal est juste dans ${pct(acc)} % des cas${mk != null ? ` (le favori du bookmaker : ${pct(mk)} % sur ${st.market_n} matchs)` : ""}.`);
-    if (st.brier_g != null && st.market_brier != null) {
-      const better = Number(st.brier_g) < Number(st.market_brier);
-      lines.push(`Score de Brier (plus bas = mieux) : toi (avis brut) ${Number(st.brier_g).toFixed(3)}, bookmaker ${Number(st.market_brier).toFixed(3)} : ${better ? "tes probabilités sont mieux calibrées que celles du bookmaker." : "tes probabilités sont moins bonnes que celles du bookmaker : sois plus prudent et plus nuancé."}`);
-    }
+    const acc = Number(st.accuracy);
+    lines.push(`Sur ${n} matchs réglés, ton pronostic principal est juste dans ${pct(acc)} % des cas.`);
     const gap = Number(st.avg_conf) - acc;
     if (gap > 0.06) lines.push(`Tu es trop confiant : tu annonces ${pct(Number(st.avg_conf))} % en moyenne pour ton pronostic principal, il passe ${pct(acc)} %. Baisse tes probabilités d'environ ${pct(gap)} points.`);
     else if (gap < -0.06) lines.push(`Tu es trop prudent : tu annonces ${pct(Number(st.avg_conf))} % en moyenne, il passe ${pct(acc)} %. Tu peux oser des probabilités plus marquées quand les données sont nettes.`);
@@ -173,7 +165,7 @@ async function predictBatch(batch: Ev[], notes: { id: number | null; text: strin
     const s = v[0] + v[1] + v[2];
     const g = v.map((x) => Math.round((x / s) * 1000) / 1000);
     const mk = marketOf(m.odds);
-    const fin = finalize(g, mk, m.league, tuning);
+    const fin = finalize(g, m.league, tuning);
     const [p1, px, p2] = fin.p;
     const top = Math.max(p1, px, p2);
     rows.push({
