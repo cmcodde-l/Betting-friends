@@ -1,0 +1,3 @@
+-- Moteur « Bookmakers » (vue market_predictions sur elo_predictions) et model_stats(p_days, p_engine) avec 'market'.
+-- Tables d'évaluation : hist_results (avec cotes oh/od/oa) et hist_eval (probabilités Elo « marche avant » à côté du marché).
+-- Définitions exactes : voir la base de données.
