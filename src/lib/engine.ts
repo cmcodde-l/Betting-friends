@@ -7,7 +7,7 @@ export const ENGINES: { value: Engine; label: string; table: "model_predictions"
   { value: "betsy", label: "Betsy IA", table: "model_predictions", hint: "Analyse de l'IA, mélangée aux cotes des bookmakers." },
   { value: "elo", label: "Elo", table: "elo_predictions", hint: "En test. Notes de force apprises sur 2 400 matchs depuis août (16 championnats), avec classement, forme et avantage du terrain." },
   { value: "poisson", label: "Buts", table: "poisson_predictions", hint: "En test. Modèle de buts (Poisson) : force d'attaque et de défense de chaque équipe, apprises sur 2 400 matchs. Donne aussi les buts attendus, +2,5 buts et les deux équipes marquent." },
-  { value: "value", label: "Valeur", table: "value_predictions", hint: "En test. Cherche l'écart entre la probabilité estimée et la cote, pas le résultat le plus probable. Se juge au gain, pas au taux de réussite. Non démontré sur l'historique." },
+  { value: "value", label: "Valeur", table: "value_predictions", hint: "En test. Ne liste que les matchs où la cote te semble sous-estimée (écart d'au moins 2 %). Peu de matchs : seulement ceux où le modèle connaît bien les deux équipes. Non démontré sur l'historique." },
 ];
 
 export function readEngine(): Engine {
