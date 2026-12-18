@@ -112,7 +112,7 @@ export default function Pronos() {
     if (refreshing) return;
     setRefreshing(true);
     try {
-      if (engine === "elo" || engine === "market") {
+      if (engine === "elo") {
         const { data, error } = await supabase.rpc("elo_refresh"); // les pronos « Bookmakers » viennent des mêmes matchs
         if (error) throw error;
         const r = data as { created?: number; learned?: number };
@@ -148,7 +148,7 @@ export default function Pronos() {
         <h1 className="bar-title"><span className="name">Mes pronos</span></h1>
       </header>
       <div className="engine-pick" role="radiogroup" aria-label="Modèle de pronostic">
-        {[ENGINES[0], ENGINES[2], ENGINES[1]].map((e) => (
+        {ENGINES.map((e) => (
           <button key={e.value} role="radio" aria-checked={engine === e.value} className={engine === e.value ? "on" : ""} onClick={() => setEngine(e.value)}>{e.label}{e.value === "elo" && <em>test</em>}</button>
         ))}
       </div>
