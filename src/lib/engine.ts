@@ -1,15 +1,17 @@
 import { useCallback, useState } from "react";
 
 // Modèle de pronostic affiché : l'analyse IA de Betsy ou le modèle Elo (en test).
-export type Engine = "betsy" | "elo";
+export type Engine = "betsy" | "elo" | "poisson" | "value";
 const KEY = "app-pari:engine";
-export const ENGINES: { value: Engine; label: string; table: "model_predictions" | "elo_predictions"; hint: string }[] = [
+export const ENGINES: { value: Engine; label: string; table: "model_predictions" | "elo_predictions" | "poisson_predictions" | "value_predictions"; hint: string }[] = [
   { value: "betsy", label: "Betsy IA", table: "model_predictions", hint: "Analyse de l'IA, mélangée aux cotes des bookmakers." },
-  { value: "elo", label: "Elo", table: "elo_predictions", hint: "Notes de force apprises sur 2 400 matchs depuis août (16 championnats), avec classement, forme et avantage du terrain." },
+  { value: "elo", label: "Elo", table: "elo_predictions", hint: "En test. Notes de force apprises sur 2 400 matchs depuis août (16 championnats), avec classement, forme et avantage du terrain." },
+  { value: "poisson", label: "Buts", table: "poisson_predictions", hint: "En test. Modèle de buts (Poisson) : force d'attaque et de défense de chaque équipe, apprises sur 2 400 matchs. Donne aussi les buts attendus, +2,5 buts et les deux équipes marquent." },
+  { value: "value", label: "Valeur", table: "value_predictions", hint: "En test. Cherche l'écart entre la probabilité estimée et la cote, pas le résultat le plus probable. Se juge au gain, pas au taux de réussite. Non démontré sur l'historique." },
 ];
 
 export function readEngine(): Engine {
-  try { return localStorage.getItem(KEY) === "elo" ? "elo" : "betsy"; } catch { return "betsy"; }
+  try { const v = localStorage.getItem(KEY); return v === "elo" || v === "poisson" || v === "value" ? v : "betsy"; } catch { return "betsy"; }
 }
 export function useEngine(): [Engine, (e: Engine) => void] {
   const [engine, set] = useState<Engine>(readEngine);

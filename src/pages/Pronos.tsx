@@ -112,11 +112,11 @@ export default function Pronos() {
     if (refreshing) return;
     setRefreshing(true);
     try {
-      if (engine === "elo") {
-        const { data, error } = await supabase.rpc("elo_refresh"); // les pronos « Bookmakers » viennent des mêmes matchs
+      if (engine !== "betsy") {
+        const { data, error } = await supabase.rpc(engine === "elo" ? "elo_refresh" : "poisson_refresh");
         if (error) throw error;
         const r = data as { created?: number; learned?: number };
-        toast(r.created ? `${r.created} nouveau${r.created > 1 ? "x" : ""} prono${r.created > 1 ? "s" : ""} Elo` : r.learned ? `${r.learned} résultat${r.learned > 1 ? "s" : ""} appris` : "Rien de nouveau pour l'instant");
+        toast(r.created ? `${r.created} nouveau${r.created > 1 ? "x" : ""} prono${r.created > 1 ? "s" : ""}` : r.learned ? `${r.learned} résultat${r.learned > 1 ? "s" : ""} appris` : "Rien de nouveau pour l'instant");
         await load();
         return;
       }
@@ -149,7 +149,7 @@ export default function Pronos() {
       </header>
       <div className="engine-pick" role="radiogroup" aria-label="Modèle de pronostic">
         {ENGINES.map((e) => (
-          <button key={e.value} role="radio" aria-checked={engine === e.value} className={engine === e.value ? "on" : ""} onClick={() => setEngine(e.value)}>{e.label}{e.value === "elo" && <em>test</em>}</button>
+          <button key={e.value} role="radio" aria-checked={engine === e.value} className={engine === e.value ? "on" : ""} onClick={() => setEngine(e.value)}>{e.label}</button>
         ))}
       </div>
       <p className="muted small engine-hint">{ENGINES.find((e) => e.value === engine)!.hint}</p>
@@ -307,8 +307,8 @@ function Detail({ p, engine }: { p: Prono; engine: string }) {
     setBusy(false);
   }
   if (d === undefined) return null;
-  const note = engine === "elo" ? <p className="muted small" style={{ margin: "4px 0 6px" }}>Avis de Betsy IA, indépendant du modèle Elo : les deux peuvent se contredire.</p> : null;
-  if (!d) return <>{note}<button className="btn ghost block" style={{ margin: "6px 0 10px" }} onClick={go} disabled={busy}><Icon name="spark" size={16} /> {busy ? "Betsy cherche les infos…" : engine === "elo" ? "Avis détaillé de Betsy IA" : "Analyse détaillée"}</button></>;
+  const note = engine !== "betsy" ? <p className="muted small" style={{ margin: "4px 0 6px" }}>Avis de Betsy IA, indépendant de ce modèle : ils peuvent se contredire.</p> : null;
+  if (!d) return <>{note}<button className="btn ghost block" style={{ margin: "6px 0 10px" }} onClick={go} disabled={busy}><Icon name="spark" size={16} /> {busy ? "Betsy cherche les infos…" : engine !== "betsy" ? "Avis détaillé de Betsy IA" : "Analyse détaillée"}</button></>;
   const x = d.data;
   return (
     <div className="pn-detail">
