@@ -113,7 +113,7 @@ export default function Pronos() {
     setRefreshing(true);
     try {
       if (engine !== "betsy") {
-        const { data, error } = await supabase.rpc(engine === "elo" ? "elo_refresh" : "poisson_refresh");
+        const { data, error } = await supabase.rpc(engine === "elo" || engine === "value" ? "elo_refresh" : "poisson_refresh");
         if (error) throw error;
         const r = data as { created?: number; learned?: number };
         toast(r.created ? `${r.created} nouveau${r.created > 1 ? "x" : ""} prono${r.created > 1 ? "s" : ""}` : r.learned ? `${r.learned} résultat${r.learned > 1 ? "s" : ""} appris` : "Rien de nouveau pour l'instant");
