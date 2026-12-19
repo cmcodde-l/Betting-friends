@@ -247,8 +247,8 @@ export default function Pronos() {
                   <b className={`pn-res ${p.correct ? "ok" : "ko"}`}>{p.correct ? "Juste" : "Raté"}</b>
                 </div>
                 <div className="pn-teams"><span>{p.home}</span><b>{p.ft_home} – {p.ft_away}</b><span>{p.away}</span></div>
-                <p className="pn-line">Prono {outcomeShort(p.pick)} ({pc(Math.max(p.p1, p.px, p.p2))}){p.market_pick ? ` · bookmaker : ${outcomeShort(p.market_pick)} ${p.market_correct ? "✓" : "✗"}` : ""}</p>
-                {!p.correct && <p className="pn-lesson">{p.lesson ? <><Icon name="spark" size={13} /> {p.lesson}</> : "Leçon en cours de rédaction…"}</p>}
+                <p className="pn-line">Prono {outcomeShort(p.pick)} ({pc(p.pick === "1" ? p.p1 : p.pick === "X" ? p.px : p.p2)}){p.market_pick ? ` · bookmaker : ${outcomeShort(p.market_pick)} ${p.market_correct ? "✓" : "✗"}` : ""}</p>
+                {!p.correct && engine === "betsy" && <p className="pn-lesson">{p.lesson ? <><Icon name="spark" size={13} /> {p.lesson}</> : "Leçon en cours de rédaction…"}</p>}
               </li>
             ))}
           </ul>
